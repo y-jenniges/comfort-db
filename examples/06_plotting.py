@@ -65,6 +65,12 @@ if __name__ == "__main__":
         )
         # Check oxygen default unit (for plotting)
         oxygen_unit = UnitsConverter.from_connection(conn).default_unit_name("P_OXYGEN")
+        # Cruise of each oxygen profile (CRUISE_ID is a station column)
+        cruises = comfort.read_parameter(
+            conn, "OXYGEN", quality_flags=comfort.QC_GOOD,
+            lon_min=-30, lon_max=0, lat_min=45, lat_max=65,
+            extra_station_cols=["CRUISE_ID"],
+        )[["ID", "CRUISE_ID"]].drop_duplicates()
     oxygen_label = f"Oxygen [{oxygen_unit}]" if oxygen_unit else "Oxygen"
 
     # Drop OXYGEN rows that are copies of the salinity (known COMFORT data issue)
@@ -129,15 +135,16 @@ if __name__ == "__main__":
                           depth_markers=pyc, depth_marker_col="pycnocline_depth_m")
     ax_pyc.set_title("Density profiles (dashed = pycnocline depth)")
 
-    # --- Figure 3: Oxygen section along an arbitrary transect
-    df_o_transect = df_o.copy()
+    # --- Figure 3: Oxygen section along a cruise track
+    cruise_id = 30084274  # cruise between Iceland and Faroe Islands in 1988
+    df_o_transect = df_o[df_o["ID"].isin(cruises.loc[cruises["CRUISE_ID"] == cruise_id, "ID"])].copy()
     # Compute cumulative distances along track
     df_o_transect["DISTANCE_KM"] = along_track_distance(df_o_transect, order_col="DATEANDTIME")
     # Plot section along the track
     ax_transect = plot_section(df_o_transect, value_col="OXYGEN", colourbar_label=oxygen_label,
                                along_col="DISTANCE_KM", xlabel="Distance along track [km]",
                                binned=True)
-    ax_transect.set_title("Oxygen section along cruise track")
+    ax_transect.set_title(f"Oxygen section along the track of cruise {cruise_id}")
 
     # --- Figure 4: Distributions (1x2) ---
     fig2, axes2 = plt.subplots(1, 2, figsize=(12, 5))
@@ -170,6 +177,8 @@ if __name__ == "__main__":
             "OXYGEN": "Oxygen",
         },
     )
+    # Move legend out of the plot
+    sns.move_legend(ax_compare, "upper left", bbox_to_anchor=(1.01, 1))
 
     # --- Figure 6: Annual observation coverage ---
     ax_coverage = plot_annual_coverage({"TEMPERATURE": df_t, "SALINITY": df_s, "OXYGEN": df_o})
