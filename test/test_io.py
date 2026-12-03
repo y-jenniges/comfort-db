@@ -928,6 +928,63 @@ class TestCruiseIdOutput:
         np.testing.assert_array_equal(ds["cruise_id"], ds["station_id"] * 100)
 
 
+class TestCruiseFilter:
+    """cruise_ids restricts read_parameter and load_comfort to the stations of these cruises."""
+
+    @pytest.fixture
+    def conn(self, comfort_db):
+        conn = sqlite3.connect(comfort_db)
+        conn.execute("UPDATE station SET CRUISE_ID=ID*100")
+        conn.commit()
+        yield conn
+        conn.close()
+
+    # One ID, a list and numpy integers (as taken from a DataFrame column) all work
+    @pytest.mark.parametrize("cruise_ids", [100, [100], np.int64(100), np.array([100, 100]), pd.Series([100])])
+    def test_one_cruise(self, conn, cruise_ids):
+        df = read_parameter(conn, "NITRATE", cruise_ids=cruise_ids)
+        assert not df.empty
+        assert set(df["CRUISE_ID"]) == {100}
+
+    # Several cruises give the union, unknown IDs add nothing
+    def test_several_cruises(self, conn):
+        df = read_parameter(conn, "NITRATE", cruise_ids=[100, 200, 999])
+        assert len(df) == len(read_parameter(conn, "NITRATE"))
+
+    # An empty list selects nothing, not everything
+    def test_empty_list(self, conn):
+        assert read_parameter(conn, "NITRATE", cruise_ids=[]).empty
+
+    # More IDs than SQLite accepts as single parameters (but json_each allows)
+    def test_many_cruises(self, conn):
+        df = read_parameter(conn, "NITRATE", cruise_ids=np.arange(100_000))
+        assert set(df["CRUISE_ID"]) == {100, 200}
+
+    # Combined with the other filters by AND
+    def test_combined_with_bounds(self, conn):
+        assert read_parameter(conn, "NITRATE", cruise_ids=100, lat_min=50.0).empty
+
+    # load_comfort filters every parameter
+    def test_load_comfort(self, conn):
+        dfs = load_comfort(conn, ["NITRATE", "OXYGEN"], cruise_ids=200, output="dict")
+        for df in dfs.values():
+            assert set(df["CRUISE_ID"]) == {200}
+
+    # The T/S sub-queries are filtered too
+    def test_filters_temperature_and_salinity_subqueries(self, conn):
+        conn.execute("CREATE TABLE P_TEMPERATURE AS SELECT * FROM P_NITRATE")
+        conn.execute("CREATE TABLE P_SALINITY AS SELECT * FROM P_NITRATE")
+        statements = []
+        conn.set_trace_callback(statements.append)
+        df = _read_with_geo(conn, "NITRATE", None, cruise_ids=100, with_temperature=True, with_salinity=True)
+        conn.set_trace_callback(None)
+
+        query = next(s for s in statements if "FROM P_NITRATE p" in s)
+        assert query.count("SELECT ID FROM station WHERE CRUISE_ID IN") == 3
+        assert set(df["CRUISE_ID"]) == {100}
+        assert df["temperature"].notna().all() and df["salinity"].notna().all()
+
+
 class TestInfo:
     # Output is a DataFrame
     def test_returns_dataframe(self, comfort_db):

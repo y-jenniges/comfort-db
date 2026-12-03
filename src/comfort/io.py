@@ -12,6 +12,7 @@ __all__ = [
     "subset_region",
 ]
 
+import json
 import logging
 import sqlite3
 from collections.abc import Iterator
@@ -164,6 +165,7 @@ def list_parameters(db_path_or_conn: str | Path | sqlite3.Connection | None = No
 def read_parameter(conn: sqlite3.Connection, parameter: str, *,
                    quality_flags: QualityFlags | None = None,
                    profiles: list[int] | None = None,
+                   cruise_ids: int | list[int] | None = None,
                    lon_min: float | None = None, lon_max: float | None = None,
                    lat_min: float | None = None, lat_max: float | None = None,
                    depth_min: float | None = None, depth_max: float | None = None,
@@ -182,6 +184,7 @@ def read_parameter(conn: sqlite3.Connection, parameter: str, *,
         parameter: Parameter name. Insensitive to casing and ``P_`` prefix.
         quality_flags: QC filters, e.g. ``QC_GOOD``.
         profiles: Profile numbers to load. ``None`` loads all.
+        cruise_ids: One or more cruise IDs. ``None`` (default) loads all cruises, an empty list loads none.
         lon_min: Minimum longitude [degrees E].
         lon_max: Maximum longitude [degrees E].
         lat_min: Minimum latitude [degrees N].
@@ -211,7 +214,7 @@ def read_parameter(conn: sqlite3.Connection, parameter: str, *,
     df = _read_with_geo(conn, parameter, quality_flags,
                         lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
                         depth_min=depth_min, depth_max=depth_max, date_min=date_min, date_max=date_max,
-                        limit=limit, region_box=region_box,
+                        limit=limit, region_box=region_box, cruise_ids=cruise_ids,
                         profiles=profiles, extra_station_cols=extra_station_cols)
 
     # Refine SQL's bbox to exact region polygon
@@ -501,6 +504,7 @@ def load_comfort(
         date_min: str | None = None, date_max: str | None = None,
         region: dict | str | Path | gpd.GeoDataFrame | gpd.GeoSeries | None = None,
         region_name_col: str = "name",
+        cruise_ids: int | list[int] | None = None,
         target_depths: np.ndarray | list[float] | None = None,
         max_gap: float | None = None,
         interp_method: InterpMethod = "pchip",
@@ -513,7 +517,7 @@ def load_comfort(
 ) -> xr.Dataset | dict[str, pd.DataFrame]:
     """Load COMFORT data into a filtered xarray Dataset or dict of DataFrames.
 
-    All filtering (QC flags, spatial bounds and date range) is pushed to SQL
+    All filtering (QC flags, spatial bounds, date range and cruises) is pushed to SQL
     so only the requested rows are loaded into memory (``P_* JOIN station``).
 
     If *target_depths* is specified, the profiles are interpolated onto
@@ -545,6 +549,7 @@ def load_comfort(
             Use :func:`comfort.geo.select_regions` to select one or more named regions.
         region_name_col: Region name column for *region*. See
             :func:`comfort.geo.water_mass_masks`.
+        cruise_ids: One or more cruise IDs tp filter for. ``None`` (default) loads all cruises, an empty list loads none.
         target_depths: Depth levels [m] to interpolate onto.
             ``None`` (default) skips interpolation.
         max_gap: Maximum allowed distance [m] between the two
@@ -616,6 +621,7 @@ def load_comfort(
         depth_min=depth_min, depth_max=depth_max,
         date_min=date_min, date_max=date_max,
         region_box=region_bbox(region, region_name_col) if region is not None else None,
+        cruise_ids=cruise_ids,
     )
 
     with _open(db_path_or_conn) as conn:
@@ -928,13 +934,14 @@ def _read_with_geo(conn, parameter, quality_flags,
                    lon_min=None, lon_max=None, lat_min=None, lat_max=None,
                    depth_min=None, depth_max=None, date_min=None, date_max=None,
                    limit=None, with_temperature=False, with_salinity=False, region_box=None,
-                   profiles=None, extra_station_cols=None):
+                   profiles=None, extra_station_cols=None, cruise_ids=None):
     """Read a parameter table with lat/lon/time, pushing all filters to SQL.
 
     Joins ``P_*`` with ``station``. *with_temperature*/*with_salinity* additionally
     attach the co-located temperature/salinity (needed for unit conversions).
     *region_box* is the bounding box of a region (see :func:`_append_geo_conditions`).
-    *profiles* restricts to profile numbers, *extra_station_cols* adds ``station`` columns.
+    *profiles* restricts to profile numbers, *cruise_ids* to cruises, *extra_station_cols*
+    adds ``station`` columns.
     The ``station`` column ``CRUISE_ID`` is always selected.
     This is the query behind both :func:`read_parameter` and :func:`load_comfort`.
     """
@@ -958,7 +965,7 @@ def _read_with_geo(conn, parameter, quality_flags,
         conditions, params, "s.", "s.", "p.", "s.",
         lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
         depth_min=depth_min, depth_max=depth_max, date_min=date_min, date_max=date_max,
-        region_box=region_box,
+        region_box=region_box, cruise_ids=cruise_ids,
     )
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
 
@@ -972,7 +979,7 @@ def _read_with_geo(conn, parameter, quality_flags,
             t_conditions, t_params, "s2.", "s2.", "t.", "s2.",
             lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
             depth_min=depth_min, depth_max=depth_max, date_min=date_min, date_max=date_max,
-            region_box=region_box,
+            region_box=region_box, cruise_ids=cruise_ids,
         )
         t_where = ("WHERE " + " AND ".join(t_conditions)) if t_conditions else ""
         ts_select += ", tmp.temperature"
@@ -989,7 +996,7 @@ def _read_with_geo(conn, parameter, quality_flags,
             sal_conditions, sal_params, "s2.", "s2.", "t.", "s2.",
             lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
             depth_min=depth_min, depth_max=depth_max, date_min=date_min, date_max=date_max,
-            region_box=region_box,
+            region_box=region_box, cruise_ids=cruise_ids,
         )
         sal_where = ("WHERE " + " AND ".join(sal_conditions)) if sal_conditions else ""
         ts_select += ", sal.salinity"
@@ -1051,8 +1058,9 @@ def _append_box_conditions(conditions, params, lon_pfx, lat_pfx, *,
 
 def _append_geo_conditions(conditions, params, lon_pfx, lat_pfx, depth_pfx, date_pfx, *,
                            lon_min, lon_max, lat_min, lat_max,
-                           depth_min, depth_max, date_min, date_max, region_box=None):
-    """Append spatial/temporal SQL conditions and ? parameter values in-place."""
+                           depth_min, depth_max, date_min, date_max, region_box=None,
+                           cruise_ids=None):
+    """Append spatial/temporal/cruise SQL conditions and ? parameter values in-place."""
     # Append lon/lat conditions
     _append_box_conditions(conditions, params, lon_pfx, lat_pfx,
                            lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max)
@@ -1082,3 +1090,10 @@ def _append_geo_conditions(conditions, params, lon_pfx, lat_pfx, depth_pfx, date
         conditions.append(f"{date_pfx}DATEANDTIME < ?")
         next_second = pd.Timestamp(date_max).floor("s") + pd.Timedelta(seconds=1)
         params.append(next_second.isoformat(sep=" ", timespec="seconds"))
+
+    # Append cruise condition
+    if cruise_ids is not None:
+        # Filter for stations that are part of the cruise(s)
+        conditions.append(f"{depth_pfx}ID IN (SELECT ID FROM station WHERE CRUISE_ID IN "
+                          "(SELECT value FROM json_each(?)))")
+        params.append(json.dumps([int(i) for i in np.atleast_1d(cruise_ids)]))
