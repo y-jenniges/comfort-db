@@ -353,10 +353,33 @@ class TestGridValidation:
         with pytest.raises(ValueError):
             Grid(**{**self._COMMON_PARAMS, "lon_min": -200, "bathymetry_grid_path": "/nonexistent/path.nc"})
 
-    # dz and z_array are mutually exclusive; neither given is an error
-    def test_dz_none_without_z_array_raises(self):
-        with pytest.raises(ValueError):
-            Grid(**{**self._COMMON_PARAMS, "dz": None, "bathymetry_grid_path": "/nonexistent/path.nc"})
+    # Without z_levels or z_edges, dz is needed
+    def test_dz_none_without_depth_array_raises(self):
+        with pytest.raises(ValueError, match="dz must be provided"):
+            Grid(**{**self._COMMON_PARAMS, "dz": None})
+
+    # Only one way of defining the depth axis is accepted
+    @pytest.mark.parametrize("params", [
+        dict(z_levels=[0, 100]),  # on top of z_min, z_max, dz
+        dict(z_edges=[0, 100], z_min=None, z_max=None),  # on top of dz
+        dict(z_levels=[0, 100], z_edges=[0, 100], z_min=None, z_max=None, dz=None),
+    ])
+    def test_two_depth_definitions_raise(self, params):
+        with pytest.raises(ValueError, match="either"):
+            Grid(**{**self._COMMON_PARAMS, **params})
+
+    # Depth arrays need two or more distinct depths within the valid range
+    @pytest.mark.parametrize("depth_input_name", ["z_levels", "z_edges"])
+    @pytest.mark.parametrize("values", [[100], [0, 100, 100], [-10, 100], [0, 13000], [0, float("nan")]])
+    def test_invalid_depth_array_raises(self, depth_input_name, values):
+        with pytest.raises(ValueError, match=depth_input_name):
+            Grid(**{**self._COMMON_PARAMS, "z_min": None, "z_max": None, "dz": None, depth_input_name: values})
+
+    # A valid depth array is accepted (the grid then fails on the missing bathymetry file)
+    @pytest.mark.parametrize("depth_input_name", ["z_levels", "z_edges"])
+    def test_depth_array_accepted(self, depth_input_name):
+        with pytest.raises(FileNotFoundError):
+            Grid(**{**self._COMMON_PARAMS, "z_min": None, "z_max": None, "dz": None, depth_input_name: [500, 0, 100]})
 
     # A range that divides evenly is accepted (the grid then fails on missing bathymetry file)
     def test_positive_bounds_evenly_divisible_accepted(self):
@@ -417,7 +440,7 @@ def _make_grid_stub(mode="Y", time_array=("2000-01-01 00:00:00",), time_min="200
     grid = object.__new__(Grid)
     for k, v in dict(
         lat_min=0, lat_max=10, dlat=5, lon_min=0, lon_max=10, dlon=5,
-        z_min=0, z_max=100, dz=50, z_array=None,
+        z_min=0, z_max=100, dz=50, z_levels=None, z_edges=None,
         mode=mode, time_array=np.array(time_array), time_min=time_min, time_max=time_max,
         dtime=1, selection=None,
     ).items():
@@ -431,7 +454,7 @@ def _make_no_time_grid_stub():
     grid = object.__new__(Grid)
     for k, v in dict(
         lat_min=0, lat_max=10, dlat=5, lon_min=0, lon_max=10, dlon=5,
-        z_min=0, z_max=100, dz=50, z_array=None, mode=None,
+        z_min=0, z_max=100, dz=50, z_levels=None, z_edges=None, mode=None,
     ).items():
         setattr(grid, k, v)
     grid.grid = _full_grid_df(with_time=False)
@@ -504,7 +527,7 @@ class TestCellAxes:
         for k, v in dict(
             lon_min=lon[0], lon_max=lon[1], dlon=lon[2],
             lat_min=lat[0], lat_max=lat[1], dlat=lat[2],
-            z_min=0, z_max=100, dz=50, z_array=None,
+            z_min=0, z_max=100, dz=50, z_levels=None, z_edges=None,
         ).items():
             setattr(grid, k, v)
         return grid
@@ -575,6 +598,76 @@ class TestCellAxes:
         df = pd.DataFrame({"LONGITUDE": 1.0, "LATITUDE": 1.0, "LEV_M": [0.0, 49.9, 50.0, 100.0], "VAL": 1.0})
         result = grid.bin_space(df, "VAL", "count")
         assert dict(zip(result["LEV_M"], result["VAL"])) == {0.0: 2, 50.0: 2}
+
+
+class TestDepthAxis:
+    """Depth layers from levels (labelled by the level) or from edges (labelled by the upper boundary)."""
+
+    _LEVELS = [0, 50, 100, 200, 500, 1000]
+
+    @staticmethod
+    def _stub(z_levels=None, z_edges=None):
+        """Dummy Grid with one horizontal cell and the given depth array."""
+        grid = object.__new__(Grid)
+        for k, v in dict(
+            lon_min=0, lon_max=5, dlon=5, lat_min=0, lat_max=5, dlat=5,
+            z_min=None, z_max=None, dz=None,
+            z_levels=None if z_levels is None else np.asarray(z_levels, dtype=float),
+            z_edges=None if z_edges is None else np.asarray(z_edges, dtype=float),
+        ).items():
+            setattr(grid, k, v)
+        return grid
+
+    @staticmethod
+    def _labels(grid, depths):
+        """Return the LEV_M label of each depth, None for dropped depths."""
+        df = pd.DataFrame({"LONGITUDE": 1.0, "LATITUDE": 1.0, "LEV_M": depths, "SOURCE": depths})
+        binned = grid.bin_space(df)
+        found = dict(zip(binned["SOURCE"], binned["LEV_M"]))
+        return [found.get(d) for d in depths]
+
+    # Data on the levels (e.g. after interpolation onto target_depths) keeps one layer per level
+    def test_every_level_keeps_its_own_layer(self):
+        grid = self._stub(z_levels=self._LEVELS)
+        assert self._labels(grid, self._LEVELS) == self._LEVELS
+
+    # A value goes to the nearest level, one exactly halfway to the deeper level
+    def test_boundaries_are_midpoints(self):
+        grid = self._stub(z_levels=self._LEVELS)
+        assert self._labels(grid, [24.9, 25, 349.9, 350, 749.9, 750]) == [0, 50, 200, 500, 500, 1000]
+
+    # The deepest layer reaches as far down as up (boundary included), values below are dropped
+    def test_deepest_layer_is_mirrored(self):
+        grid = self._stub(z_levels=self._LEVELS)
+        assert self._labels(grid, [1250, 1250.1]) == [1000, None]
+
+    # The shallowest layer reaches as far up as down
+    def test_shallowest_layer_is_mirrored(self):
+        grid = self._stub(z_levels=[100, 200, 500])
+        assert self._labels(grid, [49.9, 50]) == [None, 100]
+
+    # The top of the shallowest layer is not above the sea surface
+    def test_shallowest_layer_is_clipped_at_surface(self):
+        edges, labels = self._stub(z_levels=[10, 200])._depth_cells()
+        assert edges.tolist() == [0, 105, 295]
+        assert labels.tolist() == [10, 200]
+
+    # Edges are used as given, each layer labelled by its upper boundary
+    def test_edges_are_layer_boundaries(self):
+        grid = self._stub(z_edges=self._LEVELS)
+        assert self._labels(grid, [0, 49.9, 50, 500, 1000, 1000.1]) == [0, 0, 50, 500, 500, None]
+
+    # The template has one depth per level, and its water mask is checked at the level itself
+    @pytest.mark.skipif(not _has_xarray, reason="xarray not installed ([grid] extra)")
+    def test_template_depths_and_water_mask(self, tmp_path):
+        grid = Grid(
+            bathymetry_grid_path=TestCellAxes._bathymetry(tmp_path),  # flat, 500 m deep
+            lon_min=0, lon_max=3, dlon=1, lat_min=0, lat_max=3, dlat=1,
+            z_levels=self._LEVELS,
+        )
+        water = grid.grid.groupby("LEV_M")["water"].all()
+        assert water.index.tolist() == self._LEVELS
+        assert water.tolist() == [True, True, True, True, True, False]
 
 
 class TestBinTime:
