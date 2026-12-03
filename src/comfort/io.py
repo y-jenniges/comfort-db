@@ -84,9 +84,6 @@ def _open(db_path_or_conn: str | Path | sqlite3.Connection | None = None):
     return connect(db_path_or_conn)
 
 
-# Depth levels (similar to Jenniges et al. 2025, https://doi.org/10.1016/j.ecoinf.2025.103390)
-DEPTH_INTERVALS = np.array([0, 50, 100, 200, 300, 400, 500, 1000, 1500, 2000, 3000, 4000, 5000, 6000])
-
 # Columns of the info()/describe_variables() summaries (used for empty results)
 _INFO_COLUMNS = ["parameter", "n_samples", "depth_min_m", "depth_max_m", "date_min", "date_max"]
 _DESCRIBE_COLUMNS = ["parameter", "n_samples", "n_stations", "n_profiles", "n_instruments",
