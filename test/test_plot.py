@@ -55,7 +55,7 @@ def demo_conn():
     conn = sqlite3.connect(":memory:")
     conn.execute(
         "CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, "
-        "LONGITUDE REAL, DATEANDTIME TEXT)"
+        "LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)"
     )
     np.random.seed(42)
     n_stations = 20
@@ -63,7 +63,7 @@ def demo_conn():
     lons = np.random.uniform(-60, 0, n_stations)
     years = np.random.randint(2000, 2020, n_stations)
     conn.executemany(
-        "INSERT INTO station VALUES (?,?,?,?)",
+        "INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (?,?,?,?)",
         [(i, lats[i], lons[i], f"{years[i]}-06-15") for i in range(n_stations)],
     )
     ddl = (

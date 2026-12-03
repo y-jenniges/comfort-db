@@ -666,3 +666,23 @@ class TestColumnCasing:
     def test_detect_depth_col_other_casing(self):
         assert detect_depth_col(self._df(), "lev_m") == "LEV_DBAR"
         assert detect_depth_col(self._df(), "lev_dbar") == "LEV_DBAR"
+
+
+class TestCruiseIdKept:
+    """CRUISE_ID is station metadata: it survives averaging and interpolation and is never the value column."""
+
+    @pytest.fixture
+    def df(self):
+        return pd.DataFrame({"ID": [1, 1, 1], "PROFILE_NUMBER": [1, 1, 1], "LEV_M": [0.0, 0.0, 20.0],
+                             "CRUISE_ID": [7, 7, 7], "OXYGEN": [200.0, 210.0, 220.0]})
+
+    # Duplicate averaging keeps cruise ID
+    def test_average_duplicates_by_profile(self, df):
+        result = average_duplicates_by_profile({"OXYGEN": df})["OXYGEN"]
+        assert list(result["CRUISE_ID"]) == [7, 7]
+
+    # Interpolation keeps cruise ID (and does not interpret it as value column to interpolate)
+    def test_interpolate_depth_levels(self, df):
+        result = interpolate_depth_levels(df, [10.0])
+        assert list(result["CRUISE_ID"]) == [7]
+        assert "OXYGEN" in result.columns
