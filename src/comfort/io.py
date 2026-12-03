@@ -174,8 +174,8 @@ def read_parameter(conn: sqlite3.Connection, parameter: str, *,
                    extra_station_cols: list[str] | None = None) -> pd.DataFrame:
     """Read a P_* parameter table as a DataFrame with optional QC filtering.
 
-    The ``station`` table is always joined, so the ``LATITUDE``, ``LONGITUDE``
-    and ``DATEANDTIME`` columns are always included.
+    The ``station`` table is always joined, so the ``LATITUDE``, ``LONGITUDE``,
+    ``DATEANDTIME`` and ``CRUISE_ID`` columns are always included.
 
     Args:
         conn: Connection to the database.
@@ -199,10 +199,10 @@ def read_parameter(conn: sqlite3.Connection, parameter: str, *,
             table order). ``None`` returns all. Useful as a safeguard for
             large tables. A warning is logged when rows were cut.
         extra_station_cols: Additional ``station`` columns to
-            include (e.g. ``["CRUISE_ID", "ST_NUMBER_ORIGIN"]``).
+            include (e.g. ``["ST_NUMBER_ORIGIN"]``).
     Returns:
         pandas.DataFrame: One row per sample with columns ``P_*``, ``LONGITUDE``, ``LATITUDE``,
-            ``DATEANDTIME`` (and *extra_station_cols*).
+            ``DATEANDTIME``, ``CRUISE_ID`` (and *extra_station_cols*).
     """
     # Bounding box of the region (ANDed with the explicit bounds in the SQL query)
     region_box = region_bbox(region, region_name_col) if region is not None else None
@@ -585,6 +585,8 @@ def load_comfort(
         xarray.Dataset or dict[str, pandas.DataFrame].
         For the dict path each DataFrame has the measurement column named
         after the parameter (e.g. ``"NITRATE"``), not ``"VAL"``.
+        The cruise of each sample is in the column ``CRUISE_ID`` (dict) or the
+        coordinate ``cruise_id`` (xarray, prefixed like the others in the scattered case).
         For the scattered xarray path (``output="xarray",
         target_depths=None``), each parameter's coordinates are prefixed
         with its name (e.g. ``NITRATE_depth``, ``NITRATE_latitude``) since
@@ -773,6 +775,7 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
                     "profile_number": int(row["PROFILE_NUMBER"]),
                     "instrument_id": row.get("INSTRUMENT_ID", np.nan),
                     "platform_id": lookups.station_platform.get(sid, np.nan),
+                    "cruise_id": int(row["CRUISE_ID"]),
                 }
 
     # Pivot each parameter's interpolated values onto the shared grid
@@ -803,6 +806,7 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
     lons = np.array([meta.get(p, {}).get("longitude", np.nan) for p in all_profiles])
     station_ids = np.array([meta.get(p, {}).get("station_id", np.nan) for p in all_profiles])
     profile_numbers = np.array([meta[p]["profile_number"] for p in all_profiles])
+    cruise_ids = np.array([meta[p]["cruise_id"] for p in all_profiles])
     instrument_ids = [meta.get(p, {}).get("instrument_id", np.nan) for p in all_profiles]
     platform_ids = [meta.get(p, {}).get("platform_id", np.nan) for p in all_profiles]
     raw_times = [meta.get(p, {}).get("time") for p in all_profiles]
@@ -822,6 +826,7 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
             "depth": depths,
             "profile_number": ("profile", profile_numbers),
             "station_id": ("profile", station_ids),
+            "cruise_id": ("profile", cruise_ids),
             "instrument": ("profile", instruments),
             "platform": ("profile", platforms),
             "latitude": ("profile", lats),
@@ -894,6 +899,7 @@ def _build_scattered_dataset(dfs, lookups, param_unit_ids):
         # Get station IDs and profile numbers
         station_ids = df["ID"].to_numpy(dtype=int)
         coords[f"{param}_station_id"] = (dim, station_ids)
+        coords[f"{param}_cruise_id"] = (dim, df["CRUISE_ID"].to_numpy(dtype=int))
         coords[f"{param}_profile_number"] = (dim, df["PROFILE_NUMBER"].to_numpy(dtype=int))
 
         # Get instrument IDs
@@ -929,6 +935,7 @@ def _read_with_geo(conn, parameter, quality_flags,
     attach the co-located temperature/salinity (needed for unit conversions).
     *region_box* is the bounding box of a region (see :func:`_append_geo_conditions`).
     *profiles* restricts to profile numbers, *extra_station_cols* adds ``station`` columns.
+    The ``station`` column ``CRUISE_ID`` is always selected.
     This is the query behind both :func:`read_parameter` and :func:`load_comfort`.
     """
     from .database.information import does_table_exist
@@ -992,12 +999,13 @@ def _read_with_geo(conn, parameter, quality_flags,
                     f"ON sal.ID = p.ID AND sal.LEV_M = p.LEV_M ")
         ts_params.extend(sal_params)
 
-    # Select additional columns from the station table
-    extra_select = "".join(f", s.{col}" for col in (extra_station_cols or []))
+    # Select additional columns from the station table (skip columns that are always selected)
+    selected = ("ID", "LATITUDE", "LONGITUDE", "DATEANDTIME", "CRUISE_ID")
+    extra_select = "".join(f", s.{col}" for col in (extra_station_cols or []) if col.upper() not in selected)
 
     # Assemble the query
     query = (
-        f"SELECT p.*, s.LONGITUDE, s.LATITUDE{extra_select}, "
+        f"SELECT p.*, s.LONGITUDE, s.LATITUDE, s.CRUISE_ID{extra_select}, "
         f"strftime('%Y-%m-%d %H:%M:%S', s.DATEANDTIME) AS DATEANDTIME{ts_select} "
         f"FROM {table} p JOIN station s ON p.ID = s.ID {ts_join}{where}"
     )

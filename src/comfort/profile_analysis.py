@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 _KNOWN_NON_VALUE_COLS = frozenset({
     "PROFILE_NUMBER", "LEV_DBAR", "LEV_M", "LATITUDE", "LONGITUDE",
     "DATEANDTIME", "ID", "PQF1", "PQF2", "SQF", "BOTTLE_NUMBER",
-    "PROFILE_BEST", "UNITS_ID", "INSTRUMENT_ID", "SA", "CT", "sigma0",
+    "PROFILE_BEST", "UNITS_ID", "INSTRUMENT_ID", "CRUISE_ID", "SA", "CT", "sigma0",
 })
 
 
@@ -137,8 +137,8 @@ def average_duplicates_by_profile(
             Defaults to ``["ID", "PROFILE_NUMBER"]`` when both are present
             in the first DataFrame, else ``"PROFILE_NUMBER"``.
         station_cols: Station-level metadata columns to keep.
-            Defaults to whichever of ``["LATITUDE", "LONGITUDE", "DATEANDTIME", "LEV_DBAR"]``
-            are present in the first DataFrame.
+            Defaults to whichever of ``["LATITUDE", "LONGITUDE", "DATEANDTIME", "LEV_DBAR",
+            "CRUISE_ID"]`` are present in the first DataFrame.
     Returns:
         dict[str, pandas.DataFrame]: One DataFrame per parameter, one row
             per (profile, depth).
@@ -154,7 +154,7 @@ def average_duplicates_by_profile(
 
     # Station metadata is constant within a group, keep it via "first"
     if station_cols is None:
-        station_cols = [c for c in ("LATITUDE", "LONGITUDE", "DATEANDTIME", "LEV_DBAR")
+        station_cols = [c for c in ("LATITUDE", "LONGITUDE", "DATEANDTIME", "LEV_DBAR", "CRUISE_ID")
                         if c in first_df.columns]
 
     # Average each parameter separately
@@ -523,7 +523,7 @@ def interpolate_depth_levels(df: pd.DataFrame,
 
     # Identify profile keys and metadata
     profile_keys = profile_col if isinstance(profile_col, list) else [profile_col]
-    meta_cols = [c for c in ("LATITUDE", "LONGITUDE", "DATEANDTIME", "ID")
+    meta_cols = [c for c in ("LATITUDE", "LONGITUDE", "DATEANDTIME", "ID", "CRUISE_ID")
                  if c in df.columns and c not in profile_keys]
 
     # Interpolate each profile
