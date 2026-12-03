@@ -82,7 +82,7 @@ if BATHYMETRY_PATH:
         lon_min=-80, lon_max=0, dlon=5,
         lat_min=30, lat_max=70, dlat=5,
         bathymetry_grid_path=BATHYMETRY_PATH,
-        z_array=[0, 100, 500, 1000],
+        z_levels=[0, 100, 500, 1000],
         time_min="2000-01-01 00:00:00", time_max="2020-12-31 23:59:59",
         mode="Y", dtime=5,
     )

@@ -110,7 +110,8 @@ data = comfort.load_comfort(
 )
 
 # Grid the data (needs the `grid` extra and a GEBCO bathymetry file)
-grid = comfort.Grid(z_array=[0, 50, 100, 200, 500, 1000], dlon=1, dlat=1)
+# z_levels: One layer per depth level
+grid = comfort.Grid(z_levels=[0, 50, 100, 200, 500, 1000], dlon=1, dlat=1)
 df_wide = grid.map_dataframes(data)  # mean per grid cell, one P_<parameter> column each
 
 # Surface map (needs the `plot` and `geo` extras)

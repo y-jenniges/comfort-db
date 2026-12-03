@@ -57,7 +57,19 @@ def _cut_cells(values: pd.Series, edges: np.ndarray, labels: np.ndarray) -> pd.S
 
 class Grid:
     """A grid based on a bathymetry file, with or without a time axis.
-    Lat/lon are cell-centred, time and depth are node-centred.
+    Lat/lon cells are labelled by their centre, time steps by the start of their bin.
+
+    The depth axis (``LEV_M``) is defined in one of three ways:
+
+    - ``z_levels``: Depth levels, e.g. the ``target_depths`` of ``load_comfort``, labels each depth cell by its centre
+     value (= level). A measured value goes to its nearest level (if in the middle, to the deeper one). E.g. levels
+      ``[0, 100, 500]`` give layers between 0, 50, 300 and 700 m.
+    - ``z_edges``: Layer boundaries. Each layer is labelled by its upper boundary, e.g.
+      edges ``[0, 100, 500]`` give the layers 0 (0 to 100 m) and 100 (100 to 500 m).
+    - ``z_min``, ``z_max``, ``dz``: Regular layer boundaries, labelled by the upper boundary.
+
+    A depth on the boundary between two layers belongs to the deeper one, the deepest boundary
+    is included and depths outside the layers are dropped.
 
     The grid has a time axis if the time parameters (``time_min``, ``time_max``,
     ``mode``, ``dtime``) are given. Leave all of them as None for a purely spatial grid.
@@ -74,7 +86,7 @@ class Grid:
                  lon_min: float = -180, lon_max: float = 180, dlon: float = 1,
                  lat_min: float = -90, lat_max: float = 90, dlat: float = 1,
                  z_min: float | None = None, z_max: float | None = None, dz: float | None = None,
-                 z_array: ArrayLike | None = None,
+                 z_levels: ArrayLike | None = None, z_edges: ArrayLike | None = None,
                  time_min: str | None = None, time_max: str | None = None, mode: GridMode | None = None,
                  dtime: int | None = None, selection: ArrayLike | None = None,
                  lon_variable: str = "lon", lat_variable: str = "lat", depth_variable: str = "elevation"):
@@ -84,8 +96,9 @@ class Grid:
             lat_min, lat_max, dlat: Latitude range and step [°].
             bathymetry_grid_path: Path to a bathymetry NetCDF file. ``None`` uses the path in
                 ``BATHYMETRY_PATH`` (environment variable or ``.env`` file).
-            z_min, z_max, dz: Depth range and step [m]. Provide either dz or z_array.
-            z_array: Explicit depth nodes [m]. Mutually exclusive with dz.
+            z_min, z_max, dz: Depth range and step [m] of regular layers.
+            z_levels: Depth levels [m] (at least two).
+            z_edges: Layer boundaries [m] (at least two).
             time_min, time_max: Inclusive bounds of the time dimension as 'YYYY-MM-DD HH:MM:SS'.
             mode: Time grouping mode. One of 'Y', 'M', 'D', 'YM', 'YD', 'MD' (see class docstring).
             dtime: Number of time units per cell.
@@ -105,10 +118,11 @@ class Grid:
         self.lat_min = lat_min
         self.lat_max = lat_max
         self.dlat = dlat
-        self.z_array = np.sort(np.array(z_array)) if z_array is not None else None
-        self.z_min = z_min if z_array is None else self.z_array.min()
-        self.z_max = z_max if z_array is None else self.z_array.max()
+        self.z_min = z_min
+        self.z_max = z_max
         self.dz = dz
+        self.z_levels = None if z_levels is None else np.sort(np.asarray(z_levels, dtype=float))
+        self.z_edges = None if z_edges is None else np.sort(np.asarray(z_edges, dtype=float))
         self.time_min = time_min
         self.time_max = time_max
         self.mode = mode
@@ -230,8 +244,13 @@ class Grid:
         required = {
             "lon_min": self.lon_min, "lon_max": self.lon_max, "dlon": self.dlon,
             "lat_min": self.lat_min, "lat_max": self.lat_max, "dlat": self.dlat,
-            "z_min": self.z_min, "z_max": self.z_max,
         }
+        # The depth axis comes from z_levels, z_edges or z_min/z_max/dz
+        z_arrays = {depth_input_name: depth_values for depth_input_name, depth_values
+                    in (("z_levels", self.z_levels), ("z_edges", self.z_edges))
+                    if depth_values is not None}
+        if not z_arrays:
+            required.update(z_min=self.z_min, z_max=self.z_max)
 
         # Check if all params are specified
         for param, val in required.items():
@@ -244,26 +263,24 @@ class Grid:
         if not (-90 <= self.lat_min <= 90) or not (-90 <= self.lat_max <= 90):
             raise ValueError("lat_min and lat_max must be in [-90, 90]")
 
-        # Check min/max values for depth
-        if not (0 <= self.z_min <= 12000) or not (0 <= self.z_max <= 12000):
-            raise ValueError("z_min and z_max must be in [0, 12000]")
-
         # The ranges must be non-empty (np.arange would silently return an empty grid otherwise)
         if not self.lon_min < self.lon_max:
             raise ValueError("lon_min must be smaller than lon_max")
         if not self.lat_min < self.lat_max:
             raise ValueError("lat_min must be smaller than lat_max")
-        if not self.z_min < self.z_max:
-            raise ValueError("z_min must be smaller than z_max")
 
         # Steps must be positive
         if self.dlon <= 0 or self.dlat <= 0:
             raise ValueError("dlon and dlat must be > 0")
 
-        # Check depth (specified as z_array)
-        if self.z_array is None:
+        # Check depth
+        if not z_arrays:
+            if not (0 <= self.z_min <= 12000) or not (0 <= self.z_max <= 12000):
+                raise ValueError("z_min and z_max must be in [0, 12000]")
+            if not self.z_min < self.z_max:
+                raise ValueError("z_min must be smaller than z_max")
             if self.dz is None:
-                raise ValueError("dz must be provided when z_array is None")
+                raise ValueError("dz must be provided if neither z_levels nor z_edges is given")
             if self.dz <= 0:
                 raise ValueError("dz must be > 0")
 
@@ -275,21 +292,39 @@ class Grid:
             if not _is_multiple(self.z_max - self.z_min, self.dz):
                 raise ValueError("Depth range must be evenly divisible by dz")
         else:
-            if self.dz is not None:
-                raise ValueError("dz must be None when z_array is provided")
+            # Depth was defined by only one of the three ways
+            others = {"z_min": self.z_min, "z_max": self.z_max, "dz": self.dz}
+            given = list(z_arrays) + [key for key, val in others.items() if val is not None]
+            if len(given) > 1:
+                raise ValueError(f"Give either z_levels, z_edges or z_min/z_max/dz, got {given}")
 
-    def _make_z_arr(self) -> np.ndarray:
-        """Return the depth array to use for the water mask (excluding the last boundary node)."""
-        if self.z_array is None:
-            return _axis_cells(self.z_min, self.z_max, self.dz)[0][:-1]
-        return self.z_array[:-1]
+            # At least two distinct depths are needed
+            depth_input_name, values = next(iter(z_arrays.items()))
+            if values.ndim != 1 or len(values) < 2 or len(np.unique(values)) < len(values):
+                raise ValueError(f"{depth_input_name} must contain at least two distinct depths and no duplicates")
+            if not np.all((values >= 0) & (values <= 12000)):
+                raise ValueError(f"{depth_input_name} must be in [0, 12000]")
+
+    def _depth_cells(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return the layer edges of the depth axis and the ``LEV_M`` label of each layer."""
+        # Input: z_levels (label is the centre)
+        if self.z_levels is not None:
+            levels = self.z_levels
+            centre = (levels[:-1] + levels[1:]) / 2
+            top = max(levels[0] - (centre[0] - levels[0]), 0.0)  # top layer does not extend beyond sea surface
+            bottom = levels[-1] + (levels[-1] - centre[-1])  # bottom layer extends symmetrically
+            return np.concatenate([[top], centre, [bottom]]), levels
+
+        # Input: z_edges or z_min/z_max/dz (label is the upper boundary)
+        edges = self.z_edges if self.z_edges is not None else _axis_cells(self.z_min, self.z_max, self.dz)[0]
+        return edges, edges[:-1]
 
     def _water_mask(self, ds, lon, lat):
         """Return a xarray DataArray that is True where a depth level lies at or above the sea floor."""
         xr = import_optional("xarray", "grid", "gridding")
 
         # Wrap depth levels into xarray
-        z_arr = self._make_z_arr()
+        z_arr = self._depth_cells()[1]
         z = xr.DataArray(z_arr, dims="LEV_M", coords={"LEV_M": z_arr}, name="LEV_M")
 
         # Sea floor depth at each cell centre (nearest bathymetry point)
@@ -299,7 +334,7 @@ class Grid:
         return (z <= z_at_grid).rename("water")
 
     def _map_lon_lat_depth(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Bin LONGITUDE, LATITUDE and LEV_M columns in df to grid cell centres."""
+        """Bin LONGITUDE, LATITUDE and LEV_M columns in df to the labels of the grid cells."""
         # Map longitude values into grid cells (labels = cell centres, maximum included)
         lon_edges, lon_centres = _axis_cells(self.lon_min, self.lon_max, self.dlon)
         df["LONGITUDE"] = _cut_cells(df["LONGITUDE"], lon_edges, lon_centres)
@@ -308,12 +343,9 @@ class Grid:
         lat_edges, lat_centres = _axis_cells(self.lat_min, self.lat_max, self.dlat)
         df["LATITUDE"] = _cut_cells(df["LATITUDE"], lat_edges, lat_centres)
 
-        # Map depth values (labels = the node at the top of each depth bin, maximum included)
-        if self.z_array is not None:
-            z_edges = self.z_array.astype(float)
-        else:
-            z_edges = _axis_cells(self.z_min, self.z_max, self.dz)[0]
-        df["LEV_M"] = _cut_cells(df["LEV_M"], z_edges, z_edges[:-1])
+        # Map depth values into layers (maximum included)
+        z_edges, z_labels = self._depth_cells()
+        df["LEV_M"] = _cut_cells(df["LEV_M"], z_edges, z_labels)
 
         return df
 
@@ -433,9 +465,9 @@ class Grid:
 
     def _create_grid(self, lon_variable: str, lat_variable: str,
                       depth_variable: str) -> pd.DataFrame:
-        """Build the grid, one row per cell centre, depth node and time step.
+        """Build the grid, one row per cell centre, depth label and time step.
 
-        The ``water`` column is True where the depth node lies at or above the sea floor of the
+        The ``water`` column is True where the ``LEV_M`` label lies at or above the sea floor of the
         bathymetry file.
         Based on:
         https://github.com/willirath/geomar-open-hacky-hour-2021-04/blob/main/2022-06-23/etopo05_to_grid.ipynb
