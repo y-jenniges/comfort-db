@@ -62,7 +62,7 @@ class Grid:
     The depth axis (``LEV_M``) is defined in one of three ways:
 
     - ``z_levels``: Depth levels, e.g. the ``target_depths`` of ``load_comfort``, labels each depth cell by its centre
-     value (= level). A measured value goes to its nearest level (if in the middle, to the deeper one). E.g. levels
+      value (= level). A measured value goes to its nearest level (if in the middle, to the deeper one). E.g. levels
       ``[0, 100, 500]`` give layers between 0, 50, 300 and 700 m.
     - ``z_edges``: Layer boundaries. Each layer is labelled by its upper boundary, e.g.
       edges ``[0, 100, 500]`` give the layers 0 (0 to 100 m) and 100 (100 to 500 m).

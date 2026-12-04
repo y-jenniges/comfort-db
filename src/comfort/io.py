@@ -600,7 +600,7 @@ def load_comfort(
             Use :func:`comfort.geo.select_regions` to select one or more named regions.
         region_name_col: Region name column for *region*. See
             :func:`comfort.geo.water_mass_masks`.
-        cruise_ids: One or more cruise IDs tp filter for. ``None`` (default) loads all cruises, an empty list loads none.
+        cruise_ids: One or more cruise IDs to filter for. ``None`` (default) loads all cruises, an empty list loads none.
         target_depths: Depth levels [m] to interpolate onto.
             ``None`` (default) skips interpolation.
         max_gap: Maximum allowed distance [m] between the two
