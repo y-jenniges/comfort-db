@@ -859,8 +859,8 @@ class TestMapDataframes:
     def test_list_agg_with_two_parameters_has_no_suffix_collisions(self):
         grid = _make_no_time_grid_stub()
         dataframes = {
-            name: pd.DataFrame({"LATITUDE": [1.0, 1.0], "LONGITUDE": [1.0, 1.0], "LEV_M": [10.0, 10.0], name: values})
-            for name, values in {"NITRATE": [1.0, 3.0], "OXYGEN": [10.0, 20.0]}.items()
+            param: pd.DataFrame({"LONGITUDE": [1.0, 1.0], "LATITUDE": [1.0, 1.0], "LEV_M": [10.0, 10.0], param: values})
+            for param, values in {"NITRATE": [1.0, 3.0], "OXYGEN": [10.0, 20.0]}.items()
         }
         result = grid.map_dataframes(dataframes, agg=["mean", "median", "std", "count"])
         assert not [c for c in result.columns if c.endswith(("_x", "_y"))]  # no auto suffixes

@@ -227,7 +227,7 @@ def read_parameter(conn: sqlite3.Connection, parameter: str, *,
                    extra_station_cols: list[str] | None = None) -> pd.DataFrame:
     """Read a P_* parameter table as a DataFrame with optional QC filtering.
 
-    The ``station`` table is always joined, so the ``LATITUDE``, ``LONGITUDE``,
+    The ``station`` table is always joined, so the ``LONGITUDE``, ``LATITUDE``,
     ``DATEANDTIME`` and ``CRUISE_ID`` columns are always included.
 
     Args:
@@ -1058,7 +1058,7 @@ def _read_with_geo(conn, parameter, quality_flags,
         ts_params.extend(sal_params)
 
     # Select additional columns from the station table (skip columns that are always selected)
-    selected = ("ID", "LATITUDE", "LONGITUDE", "DATEANDTIME", "CRUISE_ID")
+    selected = ("ID", "LONGITUDE", "LATITUDE", "DATEANDTIME", "CRUISE_ID")
     extra_select = "".join(f", s.{col}" for col in (extra_station_cols or []) if col.upper() not in selected)
 
     # Assemble the query
