@@ -7,7 +7,8 @@ import pandas as pd
 import pytest
 
 from comfort.io import (
-    _read_with_geo, connect, describe_variables, info, list_parameters, load_comfort, read_parameter, subset_region,
+    _read_with_geo, connect, describe_variables, info, list_cruises, list_parameters, load_comfort, read_parameter,
+    subset_region,
 )
 
 _has_shapely = True
@@ -888,7 +889,7 @@ class TestReadParameter:
 
         # Columns that are selected anyway can be requested too, in any casing
         df = read_parameter(conn, "NITRATE", extra_station_cols=[
-            "ID", "latitude", "LONGITUDE", "DATEANDTIME", "CRUISE_ID", "ST_NUMBER_ORIGIN"])
+            "ID", "longitude", "LATITUDE", "DATEANDTIME", "CRUISE_ID", "ST_NUMBER_ORIGIN"])
         conn.close()
         # No column is duplicated
         assert sorted(df.columns) == sorted([*default_df.columns, "ST_NUMBER_ORIGIN"])
@@ -983,6 +984,67 @@ class TestCruiseFilter:
         assert query.count("SELECT ID FROM station WHERE CRUISE_ID IN") == 3
         assert set(df["CRUISE_ID"]) == {100}
         assert df["temperature"].notna().all() and df["salinity"].notna().all()
+
+
+class TestListCruises:
+    """list_cruises returns one row per cruise with stations matching the filters."""
+
+    @pytest.fixture
+    def conn(self):
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, "
+                     "DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("CREATE TABLE CRUISE (ID INTEGER PRIMARY KEY, EXPOCODE TEXT, CRUISE_NUMBER TEXT)")
+        conn.executemany("INSERT INTO station VALUES (?,?,?,?,?)", [
+            (1, -30.0, 45.0, "2005-06-10 12:00:00", 100),
+            (2, -20.0, 55.0, "2005-06-12 00:00:00.000970", 100),
+            (3, 179.0, 0.0, "1990-01-15 00:00:00", 200),
+        ])
+        conn.executemany("INSERT INTO CRUISE VALUES (?,?,?)", [(100, "AB-1", None), (200, None, "7")])
+        conn.commit()
+        yield conn
+        conn.close()
+
+    # One row per cruise in chronological order with names, station count and dates (cut to seconds)
+    def test_all_cruises(self, conn):
+        df = list_cruises(conn)
+        assert list(df.columns) == ["CRUISE_ID", "EXPOCODE", "CRUISE_NUMBER", "n_stations", "date_min", "date_max"]
+        assert list(df["CRUISE_ID"]) == [200, 100]
+        assert list(df["n_stations"]) == [1, 2]
+        assert df.loc[1, "EXPOCODE"] == "AB-1"
+        assert df.loc[0, "CRUISE_NUMBER"] == "7"
+        assert (df.loc[1, "date_min"], df.loc[1, "date_max"]) == ("2005-06-10 12:00:00", "2005-06-12 00:00:00")
+
+    # Count and dates refer to the filtered stations only
+    def test_bounds(self, conn):
+        df = list_cruises(conn, lat_min=50.0)
+        assert list(df["CRUISE_ID"]) == [100]
+        assert list(df["n_stations"]) == [1]
+        assert df.loc[0, "date_min"] == "2005-06-12 00:00:00"
+
+    # lon_min > lon_max crosses the antimeridian
+    def test_antimeridian(self, conn):
+        assert list(list_cruises(conn, lon_min=170.0, lon_max=-170.0)["CRUISE_ID"]) == [200]
+
+    # Count refers to date-filtered stations
+    def test_date_bounds(self, conn):
+        df = list_cruises(conn, date_min="2000-01-01 00:00:00", date_max="2005-06-12 00:00:00")
+        assert list(df["n_stations"]) == [2]
+
+    # No match gives an empty table with the same columns
+    def test_no_match(self, conn):
+        df = list_cruises(conn, lat_min=80.0)
+        assert df.empty
+        assert list(df.columns) == list(list_cruises(conn).columns)
+
+    # A database path works as well as a connection
+    def test_accepts_path(self, tmp_path, conn):
+        path = tmp_path / "cruises.db"
+        # Write in-memory DB to a file
+        with sqlite3.connect(path) as target:
+            conn.backup(target)
+        target.close()
+        assert len(list_cruises(path)) == 2
 
 
 class TestInfo:
