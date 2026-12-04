@@ -156,7 +156,7 @@ if __name__ == "__main__":
     ax_transect = plot_section(df_o_transect, value_col="OXYGEN", colourbar_label=oxygen_label,
                                along_col="DISTANCE_KM", xlabel="Distance along track [km]",
                                binned=True)
-    ax_transect.set_title(f"Oxygen section along the track of cruise {cruise_id}")
+    ax_transect.set_title(f"Oxygen section along cruise {cruise_id}")
 
     # --- Figure 4: Distributions (1x2) ---
     fig2, axes2 = plt.subplots(1, 2, figsize=(12, 5))
