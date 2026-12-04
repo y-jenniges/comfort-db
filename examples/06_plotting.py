@@ -43,6 +43,9 @@ JOIN_KEY = ["ID", "PROFILE_NUMBER", "LEV_M"]
 
 DEFAULT_OUT_DIR = "output/plotting"
 
+# North Atlantic subregion
+AREA = {"lon_min": -30, "lon_max": 0, "lat_min": 45, "lat_max": 65}
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Create the example plots of comfort.plot.")
@@ -60,23 +63,31 @@ if __name__ == "__main__":
         dfs = comfort.load_comfort(
             conn, parameters=["TEMPERATURE", "SALINITY", "OXYGEN"],
             quality_flags=comfort.QC_GOOD,
-            lon_min=-30, lon_max=0, lat_min=45, lat_max=65,
+            **AREA,
             output="dict", convert_units=True
         )
         # Check oxygen default unit (for plotting)
         oxygen_unit = UnitsConverter.from_connection(conn).default_unit_name("P_OXYGEN")
-        # Cruise of each oxygen profile (CRUISE_ID is a station column)
-        cruises = comfort.read_parameter(
-            conn, "OXYGEN", quality_flags=comfort.QC_GOOD,
-            lon_min=-30, lon_max=0, lat_min=45, lat_max=65,
-            extra_station_cols=["CRUISE_ID"],
-        )[["ID", "CRUISE_ID"]].drop_duplicates()
+
+        # Cruises with stations in the area in 1988
+        cruises = comfort.list_cruises(conn, **AREA, date_min="1988-01-01 00:00:00", date_max="1988-12-31 23:59:59")
+
+        # Load only one specific cruise (without AREA, all stations of the cruise are returned)
+        cruise_id = 30084274  # cruise between Iceland and Faroe Islands
+        df_cruise = comfort.load_comfort(
+            conn, parameters=["OXYGEN"], cruise_ids=cruise_id,
+            quality_flags=comfort.QC_GOOD,
+            output="dict", convert_units=True
+        )["OXYGEN"]
+    print(f"  {len(cruises)} cruises in the area in 1988. Cruise used for the section:")
+    print(cruises[cruises["CRUISE_ID"] == cruise_id].to_string(index=False))
     oxygen_label = f"Oxygen [{oxygen_unit}]" if oxygen_unit else "Oxygen"
 
     # Drop OXYGEN rows that are copies of the salinity (known COMFORT data issue)
     suspect = flag_salinity_like_oxygen(dfs["OXYGEN"])
     print(f"  Dropping {suspect.sum()}/{len(dfs['OXYGEN'])} OXYGEN rows with salinity-like values")
     dfs["OXYGEN"] = dfs["OXYGEN"][~suspect].copy()
+    df_cruise = df_cruise[~flag_salinity_like_oxygen(df_cruise)].copy()
 
     # Average duplicate records at the same (station, profile, depth) per
     # parameter - e.g. repeated sensor readings within a single cast
@@ -136,10 +147,11 @@ if __name__ == "__main__":
     ax_pyc.set_title("Density profiles (dashed = pycnocline depth)")
 
     # --- Figure 3: Oxygen section along a cruise track
-    cruise_id = 30084274  # cruise between Iceland and Faroe Islands in 1988
-    df_o_transect = df_o[df_o["ID"].isin(cruises.loc[cruises["CRUISE_ID"] == cruise_id, "ID"])].copy()
+    df_o_transect = average_duplicates_by_profile({"OXYGEN": df_cruise})["OXYGEN"]
+
     # Compute cumulative distances along track
     df_o_transect["DISTANCE_KM"] = along_track_distance(df_o_transect, order_col="DATEANDTIME")
+
     # Plot section along the track
     ax_transect = plot_section(df_o_transect, value_col="OXYGEN", colourbar_label=oxygen_label,
                                along_col="DISTANCE_KM", xlabel="Distance along track [km]",
@@ -193,8 +205,8 @@ if __name__ == "__main__":
         "compare_stats": ax_compare.figure,
         "annual_coverage": ax_coverage.figure,
     }
-    for name, figure in figures.items():
-        figure.savefig(out_dir / f"{name}.png", dpi=150, bbox_inches="tight")
+    for figure_name, figure in figures.items():
+        figure.savefig(out_dir / f"{figure_name}.png", dpi=150, bbox_inches="tight")
     print(f"Saved {len(figures)} figures to {out_dir}")
 
     plt.show()
