@@ -5,6 +5,7 @@ __all__ = [
     "connect",
     "describe_variables",
     "info",
+    "list_cruises",
     "list_parameters",
     "load_comfort",
     "read_parameter",
@@ -160,6 +161,56 @@ def list_parameters(db_path_or_conn: str | Path | sqlite3.Connection | None = No
     """
     with _open(db_path_or_conn) as conn:
         return [param_label(table_name) for table_name in get_names_of_all_parameter_tables(conn)]
+
+
+def list_cruises(db_path_or_conn: str | Path | sqlite3.Connection | None = None, *,
+                 lon_min: float | None = None, lon_max: float | None = None,
+                 lat_min: float | None = None, lat_max: float | None = None,
+                 date_min: str | None = None, date_max: str | None = None) -> pd.DataFrame:
+    """List the cruises with stations in an area and time range, e.g. to pick ``cruise_ids``
+    for :func:`load_comfort`.
+
+    Args:
+        db_path_or_conn: Path to the COMFORT SQLite database or an existing open connection.
+            ``None`` uses the path in ``COMFORT_DB_PATH``.
+        lon_min: Minimum longitude [°E].
+        lon_max: Maximum longitude [°E].
+        lat_min: Minimum latitude [°N].
+        lat_max: Maximum latitude [°N].
+        date_min: Start (inclusive) as 'YYYY-MM-DD HH:MM:SS' or a datetime-like object.
+        date_max: End (inclusive, the whole second counts) as 'YYYY-MM-DD HH:MM:SS' or a
+            datetime-like object.
+    Returns:
+        pandas.DataFrame: One row per cruise with columns ``CRUISE_ID``, ``EXPOCODE``,
+            ``CRUISE_NUMBER``, ``n_stations``, ``date_min`` and ``date_max``, sorted by
+            ``date_min``.
+    Raises:
+        ValueError: If a date string is invalid.
+        EnvironmentError: If no path is given and ``COMFORT_DB_PATH`` is not set.
+        FileNotFoundError: If a path is given and the database file does not exist.
+    """
+    # Filter the stations (not the CRUISE bounding box, which can include the query rectangle without a station contained)
+    conditions: list[str] = []
+    params: list = []
+    _append_geo_conditions(
+        conditions, params, "s.", "s.", "p.", "s.",
+        lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
+        depth_min=None, depth_max=None, date_min=date_min, date_max=date_max,
+    )
+    where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+
+    # Aggregate the stations per cruise, then add the cruise names
+    query = (
+        f"SELECT a.CRUISE_ID, c.EXPOCODE, c.CRUISE_NUMBER, a.n_stations, a.date_min, a.date_max "
+        f"FROM (SELECT s.CRUISE_ID, COUNT(*) AS n_stations, "
+        f"strftime('%Y-%m-%d %H:%M:%S', MIN(s.DATEANDTIME)) AS date_min, "
+        f"strftime('%Y-%m-%d %H:%M:%S', MAX(s.DATEANDTIME)) AS date_max "
+        f"FROM station s {where} GROUP BY s.CRUISE_ID) a "
+        f"LEFT JOIN CRUISE c ON c.ID = a.CRUISE_ID "
+        f"ORDER BY a.date_min, a.CRUISE_ID"
+    )
+    with _open(db_path_or_conn) as conn:
+        return pd.read_sql_query(query, conn, params=params)
 
 
 def read_parameter(conn: sqlite3.Connection, parameter: str, *,
