@@ -1,12 +1,13 @@
 """comfort-db - helper library for the COMFORT oceanographic dataset."""
 from __future__ import annotations
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 from .io import (
     connect,
     describe_variables,
     info,
+    list_cruises,
     list_parameters,
     load_comfort,
     read_parameter,
@@ -22,6 +23,7 @@ __all__ = [
     "connect",
     "describe_variables",
     "info",
+    "list_cruises",
     "list_parameters",
     "load_comfort",
     "read_parameter",

@@ -14,6 +14,7 @@ Install extras:
 """
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -37,7 +38,13 @@ from comfort.physics import add_teos10_variables, compute_spiciness
 
 load_dotenv()
 
+DEFAULT_OUT_DIR = "output/water_masses"
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Water-mass classification and province assignment examples.")
+    parser.add_argument("--out-dir", default=DEFAULT_OUT_DIR, help="Directory to save the basin map.")
+    out_dir = Path(parser.parse_args().out_dir)
+
     # Get DB path from .env
     db_path = os.environ.get("COMFORT_DB_PATH", "")
     if not db_path:
@@ -56,7 +63,9 @@ if __name__ == "__main__":
             convert_units=True,
         )
     df = dfs["NITRATE"]
-    print(f"  {len(df)} rows, {df['PROFILE_NUMBER'].nunique()} profiles\n")
+    # A profile is identified by (ID, PROFILE_NUMBER)
+    n_profiles = len(df[["ID", "PROFILE_NUMBER"]].drop_duplicates())
+    print(f"  {len(df)} rows, {n_profiles} profiles\n")
 
     # --- Adding density (sigma0) and spiciness info ---
     print("=== add_teos10_variables + compute_spiciness ===")
@@ -79,7 +88,8 @@ if __name__ == "__main__":
         "Subtropical": [(-80, 20), (0, 20), (0, 44), (-80, 44)],
     }
     df_m = water_mass_masks(df_wm, regions)
-    print(df_m["region"].value_counts().to_string(), "\n")
+    # Count values per region (rows outside every region get NaN; water_mass_statistics below leave NaNs out)
+    print(df_m["region"].value_counts(dropna=False).to_string(), "\n")
 
     # Per-region statistics
     print("=== water_mass_statistics ===")
@@ -107,7 +117,7 @@ if __name__ == "__main__":
               .to_string(index=False), "\n")
 
         df_lh = water_mass_masks(df_wm, gdf, region_name_col="province_code")
-        print(df_lh["region"].value_counts().head(10).to_string(), "\n")
+        print(df_lh["region"].value_counts(dropna=False).head(10).to_string(), "\n")
 
         stats_lh = water_mass_statistics(
             df_lh, parameters=["NITRATE", "TEMPERATURE", "SALINITY", "sigma0", "spiciness0"],
@@ -125,7 +135,7 @@ if __name__ == "__main__":
               f"{grid['LEV_M'].iloc[0]:.0f} m\n")
 
         df_j = classify_from_grid(df_wm, grid)
-        print(df_j["label"].value_counts().head(10).to_string(), "\n")
+        print(df_j["label"].value_counts(dropna=False).head(10).to_string(), "\n")
 
         stats_j = water_mass_statistics(
             df_j, parameters=["NITRATE", "TEMPERATURE", "SALINITY", "sigma0", "spiciness0"],
@@ -145,7 +155,7 @@ if __name__ == "__main__":
 
         # Map data to basins
         df_basins = water_mass_masks(df_wm, gdf_basins, region_name_col="basin_name")
-        print(df_basins["region"].value_counts().head(10).to_string(), "\n")
+        print(df_basins["region"].value_counts(dropna=False).head(10).to_string(), "\n")
 
         # Per-basin statistics
         stats_basins = water_mass_statistics(
@@ -177,9 +187,10 @@ if __name__ == "__main__":
         except ImportError:
             print("Install comfort-db[plot] to save a spatial-distribution map of the filtered data.")
         else:
-            out_path = f"output/{basin_name.replace(' ', '_').lower()}_nitrate_map.png"
+            out_path = out_dir / f"{basin_name.replace(' ', '_').lower()}_nitrate_map.png"
+            out_path.parent.mkdir(parents=True, exist_ok=True)
             plot_spatial_distribution(basin_dfs["NITRATE"], colourbar_label=f"NITRATE samples ({basin_name})",
-                                      save_as=out_path)
+                                      save_as=str(out_path))
             print(f"Saved spatial check to {out_path}")
     else:
         print("Skipped - set BASINS_SHP_PATH to the Global Oceans and Seas .shp file to run.")
@@ -194,7 +205,7 @@ if __name__ == "__main__":
 
         # Map data to biomes
         df_b = classify_from_grid(df_wm, grid_b)
-        print(df_b["label"].value_counts().head(10).to_string(), "\n")
+        print(df_b["label"].value_counts(dropna=False).head(10).to_string(), "\n")
 
         # Per-biome statistics
         stats_b = water_mass_statistics(
@@ -217,6 +228,6 @@ if __name__ == "__main__":
 
             # Map data to time-varying biomes
             df_tv = classify_from_grid(df_wm_y, grid_tv, time_col="YEAR")
-            print(df_tv["label"].value_counts().head(10).to_string())
+            print(df_tv["label"].value_counts(dropna=False).head(10).to_string())
     else:
         print("Skipped - set FAY_NC_PATH to the Fay and McKinley biomes NetCDF file to run.")

@@ -7,7 +7,7 @@ import pandas as pd
 
 from ..util.columns import find_col
 from ._helpers import _finish, _get_or_create_ax, _pretty_label, _resolve_data
-from ..sections import bin_section
+from ..sections import _bin_edges, bin_section
 
 if TYPE_CHECKING:
     import sqlite3
@@ -241,9 +241,13 @@ def plot_section(
                               along_bins=along_bins, depth_bins=depth_bins)
         pivot = section.pivot(index=along_col, columns=depth_col, values=value_col)
         pivot = pivot.sort_index(axis=0).sort_index(axis=1)
-        along_centers = pivot.index.values
-        depth_vals = pivot.columns.values
-        mesh = ax.pcolormesh(along_centers, depth_vals, pivot.T.values, cmap=cmap, shading="nearest")
+
+        # Draw the cells between their edges (centres alone do not define uneven bins)
+        along_edges = _bin_edges(plot_df[along_col], along_bins)
+        depth_edges = _bin_edges(plot_df[depth_col], depth_bins)
+        mesh = ax.pcolormesh(along_edges, depth_edges, pivot.T.values, cmap=cmap, shading="flat")
+
+        # Add colour bar
         if clim:
             mesh.set_clim(*clim)
         ax.figure.colorbar(mesh, ax=ax, label=colourbar_label or value_col)

@@ -174,7 +174,7 @@ def main(output_dir=DEFAULT_OUT_DIR):
         grid = Grid(
             lon_min=LON_MIN, lon_max=LON_MAX, dlon=GRID_DEG,
             lat_min=LAT_MIN, lat_max=LAT_MAX, dlat=GRID_DEG,
-            z_array=DEPTH_INTERVALS,
+            z_edges=DEPTH_INTERVALS,
             bathymetry_grid_path=bathy_path,
             time_min=f"{START_YEAR}-01-01 00:00:00",
             time_max=f"{END_YEAR}-12-31 23:59:59",

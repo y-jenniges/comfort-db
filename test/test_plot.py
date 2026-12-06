@@ -55,7 +55,7 @@ def demo_conn():
     conn = sqlite3.connect(":memory:")
     conn.execute(
         "CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, "
-        "LONGITUDE REAL, DATEANDTIME TEXT)"
+        "LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)"
     )
     np.random.seed(42)
     n_stations = 20
@@ -63,7 +63,7 @@ def demo_conn():
     lons = np.random.uniform(-60, 0, n_stations)
     years = np.random.randint(2000, 2020, n_stations)
     conn.executemany(
-        "INSERT INTO station VALUES (?,?,?,?)",
+        "INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (?,?,?,?)",
         [(i, lats[i], lons[i], f"{years[i]}-06-15") for i in range(n_stations)],
     )
     ddl = (
@@ -163,8 +163,18 @@ class TestPlotProfile:
         assert any(isinstance(c, QuadMesh) for c in ax.collections)
         plt.close()
 
+    # Cells are drawn between the requested edges, also if the bins are unevenly spaced
+    def test_section_binned_uneven_edges(self):
+        df = pd.DataFrame({"LONGITUDE": [1.0, 15.0], "LEV_M": [10.0, 2000.0], "VAL": [1.0, 2.0]})
+        ax = plot_section(df, along_col="LONGITUDE", binned=True,
+                          along_bins=[0, 2, 10, 20], depth_bins=[0, 50, 100, 500, 3100])
+        corners = ax.collections[0].get_coordinates()
+        np.testing.assert_allclose(corners[0, :, 0], [0, 2, 10, 20])
+        np.testing.assert_allclose(corners[:, 0, 1], [0, 50, 100, 500, 3100])
+        plt.close()
 
-#--- T-S diagram -----------------------------------------------------#
+
+#--- T-S diagram-----------------------------------------------------#
 
 class TestPlotTSDiagram:
     # TEOS-10 variables (SA/CT) draw isopycnal contours

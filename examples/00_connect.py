@@ -54,8 +54,10 @@ dfs = comfort.load_comfort(
     output="dict",
 )
 for parameter, df in dfs.items():
+    # A profile is identified by (ID, PROFILE_NUMBER)
+    n_profiles = len(df[["ID", "PROFILE_NUMBER"]].drop_duplicates())
     print(
-        f"{parameter}: {len(df)} rows, profiles {df['PROFILE_NUMBER'].nunique()}, "
+        f"{parameter}: {len(df)} rows, profiles {n_profiles}, "
         f"n instruments {df['INSTRUMENT_ID'].nunique()}")
 print()
 
@@ -80,7 +82,7 @@ if BATHYMETRY_PATH:
         lon_min=-80, lon_max=0, dlon=5,
         lat_min=30, lat_max=70, dlat=5,
         bathymetry_grid_path=BATHYMETRY_PATH,
-        z_array=[0, 100, 500, 1000],
+        z_levels=[0, 100, 500, 1000],
         time_min="2000-01-01 00:00:00", time_max="2020-12-31 23:59:59",
         mode="Y", dtime=5,
     )

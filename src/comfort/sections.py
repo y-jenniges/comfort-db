@@ -6,6 +6,7 @@ __all__ = [
     "section_difference",
 ]
 
+import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
@@ -66,9 +67,15 @@ def bin_section(df: pd.DataFrame,
     return binned[[along_col, depth_col, value_col]]
 
 
+def _bin_edges(values: pd.Series, bins: int | ArrayLike) -> np.ndarray:
+    """Edges of the left-closed bins of *values*, with *bins* being a number of bins or the edges."""
+    _, edges = pd.cut(values, bins=bins, right=False, retbins=True)
+    return edges
+
+
 def _cut_to_centres(values: pd.Series, bins: int | ArrayLike) -> pd.Series:
     """Bin *values* into left-closed bins ``[a, b)`` and label each bin by its centre."""
-    _, edges = pd.cut(values, bins=bins, right=False, retbins=True)  # get bin edges
+    edges = _bin_edges(values, bins)
     centres = (edges[:-1] + edges[1:]) / 2  # define centres
     return _cut_cells(values, edges, centres)  # map the values
 

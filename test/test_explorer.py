@@ -29,7 +29,7 @@ def small_db(tmp_path):
     """Create a minimal COMFORT-like SQLite database with one parameter table."""
     db_path = str(tmp_path / "explorer.sqlite")
     conn = sqlite3.connect(db_path)
-    conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT)")
+    conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
     conn.execute("""
         CREATE TABLE P_NITRATE (
             ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL,

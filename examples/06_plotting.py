@@ -10,8 +10,10 @@ Install extras:
 """
 from __future__ import annotations
 
+import argparse
 import os
 import sys
+from pathlib import Path
 import matplotlib.pyplot as plt
 import seaborn as sns
 import pandas as pd
@@ -39,8 +41,17 @@ load_dotenv()
 # A profile is identified by (ID, PROFILE_NUMBER), LEV_M adds the depth
 JOIN_KEY = ["ID", "PROFILE_NUMBER", "LEV_M"]
 
+DEFAULT_OUT_DIR = "output/plotting"
+
+# North Atlantic subregion
+AREA = {"lon_min": -30, "lon_max": 0, "lat_min": 45, "lat_max": 65}
+
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Create the example plots of comfort.plot.")
+    parser.add_argument("--out-dir", default=DEFAULT_OUT_DIR, help="Directory to save the figures in.")
+    out_dir = Path(parser.parse_args().out_dir)
+
     # Get path to DB from .env
     db_path = os.environ.get("COMFORT_DB_PATH", "")
     if not db_path:
@@ -52,17 +63,31 @@ if __name__ == "__main__":
         dfs = comfort.load_comfort(
             conn, parameters=["TEMPERATURE", "SALINITY", "OXYGEN"],
             quality_flags=comfort.QC_GOOD,
-            lon_min=-30, lon_max=0, lat_min=45, lat_max=65,
+            **AREA,
             output="dict", convert_units=True
         )
         # Check oxygen default unit (for plotting)
         oxygen_unit = UnitsConverter.from_connection(conn).default_unit_name("P_OXYGEN")
+
+        # Cruises with stations in the area in 1988
+        cruises = comfort.list_cruises(conn, **AREA, date_min="1988-01-01 00:00:00", date_max="1988-12-31 23:59:59")
+
+        # Load only one specific cruise (without AREA, all stations of the cruise are returned)
+        cruise_id = 30084274  # cruise between Iceland and Faroe Islands
+        df_cruise = comfort.load_comfort(
+            conn, parameters=["OXYGEN"], cruise_ids=cruise_id,
+            quality_flags=comfort.QC_GOOD,
+            output="dict", convert_units=True
+        )["OXYGEN"]
+    print(f"  {len(cruises)} cruises in the area in 1988. Cruise used for the section:")
+    print(cruises[cruises["CRUISE_ID"] == cruise_id].to_string(index=False))
     oxygen_label = f"Oxygen [{oxygen_unit}]" if oxygen_unit else "Oxygen"
 
     # Drop OXYGEN rows that are copies of the salinity (known COMFORT data issue)
     suspect = flag_salinity_like_oxygen(dfs["OXYGEN"])
     print(f"  Dropping {suspect.sum()}/{len(dfs['OXYGEN'])} OXYGEN rows with salinity-like values")
     dfs["OXYGEN"] = dfs["OXYGEN"][~suspect].copy()
+    df_cruise = df_cruise[~flag_salinity_like_oxygen(df_cruise)].copy()
 
     # Average duplicate records at the same (station, profile, depth) per
     # parameter - e.g. repeated sensor readings within a single cast
@@ -121,15 +146,17 @@ if __name__ == "__main__":
                           depth_markers=pyc, depth_marker_col="pycnocline_depth_m")
     ax_pyc.set_title("Density profiles (dashed = pycnocline depth)")
 
-    # --- Figure 3: Oxygen section along an arbitrary transect
-    df_o_transect = df_o.copy()
+    # --- Figure 3: Oxygen section along a cruise track
+    df_o_transect = average_duplicates_by_profile({"OXYGEN": df_cruise})["OXYGEN"]
+
     # Compute cumulative distances along track
     df_o_transect["DISTANCE_KM"] = along_track_distance(df_o_transect, order_col="DATEANDTIME")
+
     # Plot section along the track
     ax_transect = plot_section(df_o_transect, value_col="OXYGEN", colourbar_label=oxygen_label,
                                along_col="DISTANCE_KM", xlabel="Distance along track [km]",
                                binned=True)
-    ax_transect.set_title("Oxygen section along cruise track")
+    ax_transect.set_title(f"Oxygen section along cruise {cruise_id}")
 
     # --- Figure 4: Distributions (1x2) ---
     fig2, axes2 = plt.subplots(1, 2, figsize=(12, 5))
@@ -153,7 +180,7 @@ if __name__ == "__main__":
     )
     df_combined = df_combined.dropna(subset=["depth_bin"])
 
-    compare_stats(
+    ax_compare = compare_stats(
         df_combined, group_col="depth_bin",
         value_cols=["TEMPERATURE", "SALINITY", "OXYGEN"],
         value_labels={
@@ -162,8 +189,24 @@ if __name__ == "__main__":
             "OXYGEN": "Oxygen",
         },
     )
+    # Move legend out of the plot
+    sns.move_legend(ax_compare, "upper left", bbox_to_anchor=(1.01, 1))
 
     # --- Figure 6: Annual observation coverage ---
-    plot_annual_coverage({"TEMPERATURE": df_t, "SALINITY": df_s, "OXYGEN": df_o})
+    ax_coverage = plot_annual_coverage({"TEMPERATURE": df_t, "SALINITY": df_s, "OXYGEN": df_o})
+
+    # Save all figures
+    out_dir.mkdir(parents=True, exist_ok=True)
+    figures = {
+        "overview": fig,
+        "density_profiles": ax_pyc.figure,
+        "oxygen_transect": ax_transect.figure,
+        "distributions": fig2,
+        "compare_stats": ax_compare.figure,
+        "annual_coverage": ax_coverage.figure,
+    }
+    for figure_name, figure in figures.items():
+        figure.savefig(out_dir / f"{figure_name}.png", dpi=150, bbox_inches="tight")
+    print(f"Saved {len(figures)} figures to {out_dir}")
 
     plt.show()

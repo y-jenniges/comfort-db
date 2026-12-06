@@ -508,7 +508,7 @@ def _scatter_callback(n_clicks, depth_range, year_range, plot_type, show_global,
                     conn, param, quality_flags=qc,
                     lon_min=lon_min, lon_max=lon_max,
                     lat_min=lat_min, lat_max=lat_max,
-                    extra_station_cols=["CRUISE_ID", "ST_NUMBER_ORIGIN"],
+                    extra_station_cols=["ST_NUMBER_ORIGIN"],
                 )
 
                 # Convert units to the default for this parameter
@@ -526,11 +526,10 @@ def _scatter_callback(n_clicks, depth_range, year_range, plot_type, show_global,
                     df["_station_label"] = df["ST_NUMBER_ORIGIN"].where(
                         df["ST_NUMBER_ORIGIN"].notna(), df["ID"].astype(str),
                     )
-                if "CRUISE_ID" in df.columns:
-                    cruise_labels = _query_cruise_labels(conn)
-                    df["_cruise_label"] = (
-                        df["CRUISE_ID"].map(cruise_labels).fillna(df["CRUISE_ID"].astype(str))
-                    )
+                cruise_labels = _query_cruise_labels(conn)
+                df["_cruise_label"] = (
+                    df["CRUISE_ID"].map(cruise_labels).fillna(df["CRUISE_ID"].astype(str))
+                )
             finally:
                 # Close the connection (also when the query raises)
                 conn.close()
