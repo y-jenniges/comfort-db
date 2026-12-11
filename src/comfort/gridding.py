@@ -503,8 +503,8 @@ class Grid:
     def _map_time(self, df: pd.DataFrame) -> pd.DataFrame:
         """Bin the DATEANDTIME column, according to self.mode."""
         if self.mode in ("Y", "YM", "YD"):
-            # Bins from all nodes (also deselected ones), the last edge just after time_max so that it is included
-            last_edge = pd.Timestamp(self.time_max) + pd.Timedelta(nanoseconds=1)
+            # Bins from all nodes (also deselected ones), the last edge one second after time_max so that it is included
+            last_edge = pd.Timestamp(self.time_max) + pd.Timedelta(seconds=1)
             time_bins = pd.DatetimeIndex(self._time_nodes()).append(pd.DatetimeIndex([last_edge]))
             df["DATEANDTIME"] = pd.cut(
                 parse_timestamps(df["DATEANDTIME"]),
