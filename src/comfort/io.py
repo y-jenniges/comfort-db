@@ -755,8 +755,8 @@ def plan_chunks(
         parameters: Parameter names used to estimate the size of a chunk. ``None`` uses all.
         chunk_rows: Target number of rows per chunk, summed over *parameters* and counted before
             QC and depth filtering. A group of stations with more rows gets its own chunk.
-        lon_min, lon_max, lat_min, lat_max, date_min, date_max, region, region_name_col,
-            cruise_ids: Station filters, as in :func:`load_comfort`.
+        lon_min, lon_max, lat_min, lat_max, date_min, date_max, region, region_name_col, cruise_ids:
+            Station filters, as in :func:`load_comfort`.
     Returns:
         list[numpy.ndarray]: One array of station IDs per chunk, stations without data left out.
     Raises:
