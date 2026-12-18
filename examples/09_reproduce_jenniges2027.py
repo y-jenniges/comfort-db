@@ -11,7 +11,7 @@ Steps:
      O2/NO3/SiO4/PO4 are converted to umol/kg on load.
   2. Plot annual coverage per parameter (to decide on START_YEAR)
   3. Filter to START_YEAR onwards
-  4. Average params over identical (lat, lon, depth, time)
+  4. Average params over identical (lon, lat, depth, time)
   5. Convert in-situ T to potential temperature
   6. Grid: 1° x 1° x 12 depth layers (0-5000 m) x 13 20-year time means,
      empty land cells are removed (using GEBCO)
@@ -63,8 +63,8 @@ START_YEAR = 1772
 END_YEAR = 2020
 DTIME = 20
 
-LAT_MIN, LAT_MAX = 0, 70
 LON_MIN, LON_MAX = -77, 30
+LAT_MIN, LAT_MAX = 0, 70
 
 # Depth levels
 DEPTH_INTERVALS = np.array([0, 50, 100, 200, 300, 400, 500, 1000, 1500, 2000, 3000, 4000, 5000])
@@ -138,10 +138,13 @@ def main(output_dir=DEFAULT_OUT_DIR):
             log.info("  %-15s %10d -> %10d", param, n_before, len(raw[param]))
 
         # ------------------------------------------------------------------ #
-        # Step 4: Average duplicate (lat, lon, depth, time) records          #
+        # Step 4: Average duplicate (lon, lat, depth, time) records          #
         # ------------------------------------------------------------------ #
         log.info("Step 4: Averaging duplicate locations...")
-        averaged = average_duplicates_by_location(raw)
+        # Latitude first on purpose: The row order enters the floating-point sums of the gridding,
+        # keep it as it was for the published numbers
+        averaged = average_duplicates_by_location(
+            raw, loc_cols=["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"])
         for param in PARAMETERS:
             log.info("  %-15s %10d -> %10d", param, len(raw[param]), len(averaged[param]))
         total = sum(len(df) for df in averaged.values())
@@ -154,7 +157,7 @@ def main(output_dir=DEFAULT_OUT_DIR):
         log.info("Step 5: Converting T to potential temperature...")
 
         # Absolute Salinity and Conservative Temperature for the T-S diagram contours
-        loc_cols = ["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"]
+        loc_cols = ["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"]
         ts = averaged["TEMPERATURE"].merge(averaged["SALINITY"][loc_cols + ["SALINITY"]], on=loc_cols)
         ts["LEV_DBAR"] = resolve_pressure(ts)  # measured pressure, else from depth and latitude
         ts = add_teos10_variables(ts, sp_col="SALINITY", t_col="TEMPERATURE")
@@ -185,6 +188,9 @@ def main(output_dir=DEFAULT_OUT_DIR):
         # Map the parameter DataFrames onto the grid
         param_cols = [f"P_{p}" for p in PARAMETERS]
         df_wide = grid.map_dataframes(averaged, agg="mean", dropping_land_cells=True)
+        # Original row order (latitude first on purpose), so that the statistics and the output
+        # stay the same as for the published numbers
+        df_wide = df_wide.sort_values(["DATEANDTIME", "LEV_M", "LATITUDE", "LONGITUDE"], ignore_index=True)
         for param, col in zip(PARAMETERS, param_cols):
             log.info("  %-15s %6d cell-years with data", param, df_wide[col].notna().sum())
 
@@ -260,7 +266,7 @@ def main(output_dir=DEFAULT_OUT_DIR):
         plt.close()
 
         # Missingness map (% of rows where every parameter is missing at
-        # once, one overview map across all lat/lon cells)
+        # once, one overview map across all lon/lat cells)
         plot_missing_value_info_map_joint(
             df_wide, param_cols, save_as=_save_path(output_dir, "missingness_map.png"),
         )
@@ -278,7 +284,7 @@ def main(output_dir=DEFAULT_OUT_DIR):
         print(f"Rows: {len(df_wide)}, Years: {n_years}, Parameters: {len(param_cols)}")
         print(f"Year range: {years.min()} - {years.max()}")
         print(
-            df_wide[["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"] + param_cols]
+            df_wide[["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"] + param_cols]
             .describe()
             .to_string()
         )

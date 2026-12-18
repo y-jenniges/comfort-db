@@ -5,9 +5,11 @@ __all__ = [
     "connect",
     "describe_variables",
     "info",
+    "iter_comfort",
     "list_cruises",
     "list_parameters",
     "load_comfort",
+    "plan_chunks",
     "read_parameter",
     "read_station",
     "subset_region",
@@ -676,18 +678,7 @@ def load_comfort(
     )
 
     with _open(db_path_or_conn) as conn:
-        # Default to all available parameters
-        available = list_parameters(conn)
-        if parameters is None:
-            parameters = available
-        else:
-            # Canonical names (case and P_ prefix do not matter), each only once
-            parameters = list(dict.fromkeys(param_label(p) for p in parameters))
-
-            # Fail (before loading anything) if a requested parameter table is missing
-            unknown = {p for p in parameters if p not in available}
-            if unknown:
-                raise ValueError(f"Unknown parameters: {sorted(unknown)}")
+        parameters = _resolve_parameters(conn, parameters)
 
         # Resolve lookup tables for xarray coordinates
         lookups = _load_lookups(conn)
@@ -741,10 +732,207 @@ def load_comfort(
     return _build_profile_dataset(dfs, interp_dfs=interp_dfs, depths=depths, lookups=lookups, param_unit_ids=_param_unit_ids)
 
 
+def plan_chunks(
+        db_path_or_conn: str | Path | sqlite3.Connection | None = None,
+        parameters: list[str] | None = None,
+        *,
+        chunk_rows: int = 5_000_000,
+        lon_min: float | None = None, lon_max: float | None = None,
+        lat_min: float | None = None, lat_max: float | None = None,
+        date_min: str | None = None, date_max: str | None = None,
+        region: dict | str | Path | gpd.GeoDataFrame | gpd.GeoSeries | None = None,
+        region_name_col: str = "name",
+        cruise_ids: int | list[int] | None = None,
+) -> list[np.ndarray]:
+    """Split the stations into chunks that can be loaded one at a time, see :func:`iter_comfort`.
+
+    Stations with the same position and time (to the second) are always in the same chunk.
+    Chunking is deterministic, so an interrupted run can continue at the chunk where it stopped.
+
+    Args:
+        db_path_or_conn: Path to the COMFORT SQLite database or an existing open connection.
+            ``None`` uses the path in ``COMFORT_DB_PATH``.
+        parameters: Parameter names used to estimate the size of a chunk. ``None`` uses all.
+        chunk_rows: Target number of rows per chunk, summed over *parameters* and counted before
+            QC and depth filtering. A group of stations with more rows gets its own chunk.
+        lon_min, lon_max, lat_min, lat_max, date_min, date_max, region, region_name_col, cruise_ids:
+            Station filters, as in :func:`load_comfort`.
+    Returns:
+        list[numpy.ndarray]: One array of station IDs per chunk, stations without data left out.
+    Raises:
+        ValueError: If *chunk_rows* is smaller than 1 or a parameter is unknown.
+    """
+    if chunk_rows < 1:
+        raise ValueError(f"chunk_rows must be >= 1, got {chunk_rows}")
+
+    # Prepare to filter the stations in SQL
+    conditions: list[str] = []
+    params: list = []
+    _append_geo_conditions(
+        conditions, params, "s.", "s.", "s.", "s.",
+        lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
+        depth_min=None, depth_max=None, date_min=date_min, date_max=date_max,
+        region_box=region_bbox(region, region_name_col) if region is not None else None,
+        cruise_ids=cruise_ids,
+    )
+    where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+
+    with _open(db_path_or_conn) as conn:
+        parameters = _resolve_parameters(conn, parameters)
+
+        # Read ID, longitude, latitude and time of all matching stations, ordered by ID
+        # (same time formatting as in _read_with_geo, so that equal times there are equal here)
+        stations = pd.read_sql_query(
+            f"SELECT s.ID, s.LONGITUDE, s.LATITUDE, "
+            f"strftime('%Y-%m-%d %H:%M:%S', s.DATEANDTIME) AS DATEANDTIME FROM station s {where} ORDER BY s.ID",
+            conn, params=params,
+        )
+
+        # Count rows per station
+        n_rows = pd.Series(0, index=stations["ID"].to_numpy(), dtype=np.int64)  # init count df
+        station_filter, filter_params = "", []
+
+        if conditions and len(stations) < 100_000:
+            # Few stations survived the filter -> Count only the rows belonging to those stations
+            station_filter = "WHERE ID IN (SELECT value FROM json_each(?))"
+            filter_params = [json.dumps(stations["ID"].tolist())]
+
+        for param in parameters:
+            logger.info("plan_chunks: Counting %s rows...", param)
+            table = param_table_name(param)
+            validate_identifier(table)
+            # Count rows per station
+            counts = pd.read_sql_query(f"SELECT ID, COUNT(*) AS n FROM {table} {station_filter} GROUP BY ID",
+                                       conn, params=filter_params)
+            # Summing row counts per station
+            n_rows = n_rows.add(counts.set_index("ID")["n"].reindex(n_rows.index, fill_value=0))
+
+    if stations.empty:
+        return []
+
+    # Stations sharing position and time get into the same group
+    stations["group"] = stations.groupby(["LONGITUDE", "LATITUDE", "DATEANDTIME"], sort=False, dropna=False).ngroup()
+    stations["n_rows"] = n_rows.to_numpy()
+
+    # Fill the chunks for every group of stations
+    chunk_of_group = []
+    chunk, size = 0, 0
+    for group_rows in stations.groupby("group")["n_rows"].sum().to_numpy():
+        if size and size + group_rows > chunk_rows:
+            # Start new chunk if the number of rows exceeds chunk_rows
+            chunk, size = chunk + 1, 0
+        # Append rows to chunk
+        chunk_of_group.append(chunk)
+        size += group_rows
+    stations["chunk"] = np.asarray(chunk_of_group)[stations["group"]]
+
+    # Leave out chunks and stations without any data
+    stations = stations[stations["n_rows"] > 0]
+    return [group["ID"].to_numpy() for _, group in stations.groupby("chunk")]
+
+
+def iter_comfort(
+        db_path_or_conn: str | Path | sqlite3.Connection | None = None,
+        parameters: list[str] | None = None,
+        *,
+        chunks: list[np.ndarray] | None = None,
+        chunk_rows: int = 5_000_000,
+        quality_flags: QualityFlags | None = None,
+        lon_min: float | None = None, lon_max: float | None = None,
+        lat_min: float | None = None, lat_max: float | None = None,
+        depth_min: float | None = None, depth_max: float | None = None,
+        date_min: str | None = None, date_max: str | None = None,
+        region: dict | str | Path | gpd.GeoDataFrame | gpd.GeoSeries | None = None,
+        region_name_col: str = "name",
+        cruise_ids: int | list[int] | None = None,
+        convert_units: bool = False,
+        use_density: bool = False,
+        on_missing: OnMissing = "drop",
+        density_fallback: DensityFallback = "constant",
+) -> Iterator[dict[str, pd.DataFrame]]:
+    """Like :func:`load_comfort` (``output="dict"``), but one chunk at a time.
+    A station, and stations with the same position and time, are never split between chunks.
+    Every parameter is in every chunk, as an empty DataFrame if there is no data.
+
+    Args:
+        chunks: From :func:`plan_chunks` (or a slice of it, to resume). ``None`` plans them.
+        chunk_rows: See :func:`plan_chunks`. Ignored if *chunks* is given.
+        Other arguments: As in :func:`load_comfort`.
+    Yields:
+        dict[str, pandas.DataFrame]: Parameter name -> DataFrame.
+    """
+    # Fail early on unknown options
+    check_choice(on_missing, OnMissing, "on_missing")
+    check_choice(density_fallback, DensityFallback, "density_fallback")
+
+    with _open(db_path_or_conn) as conn:
+        parameters = _resolve_parameters(conn, parameters)
+
+        # If no chunks (chunk=list of station IDs) are given, plan them
+        if chunks is None:
+            chunks = plan_chunks(
+                conn, parameters, chunk_rows=chunk_rows, lon_min=lon_min, lon_max=lon_max,
+                lat_min=lat_min, lat_max=lat_max, date_min=date_min, date_max=date_max,
+                region=region, region_name_col=region_name_col, cruise_ids=cruise_ids,
+            )
+
+        # Read lookup tables and init units converter
+        lookups = _load_lookups(conn)
+        converter = None
+        if convert_units:
+            from .units import UnitsConverter
+            converter = UnitsConverter.from_connection(conn)
+
+        # Filters that are the same for all chunks
+        geo_kwargs = dict(
+            lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
+            depth_min=depth_min, depth_max=depth_max, date_min=date_min, date_max=date_max,
+            region_box=region_bbox(region, region_name_col) if region is not None else None,
+            cruise_ids=cruise_ids,
+        )
+
+        # Iterate over chunks
+        for i, station_ids in enumerate(chunks):
+            logger.info("iter_comfort: Chunk %d of %d (%d stations)", i + 1, len(chunks), len(station_ids))
+
+            # Load rows of the chunk's stations per parameter
+            # (yield -> wait until caller requests next chunk -> only one chunk is in memory)
+            yield {
+                param: _load_parameter(
+                    conn, param, converter=converter, lookups=lookups, quality_flags=quality_flags,
+                    limit=None, use_density=use_density, on_missing=on_missing,
+                    density_fallback=density_fallback, region=region, region_name_col=region_name_col,
+                    geo_kwargs={**geo_kwargs, "station_ids": station_ids},
+                    keep_empty=True,  # empty parameters get an empty df
+                )[0]
+                for param in parameters
+            }
+
+
+def _resolve_parameters(conn, parameters: list[str] | None) -> list[str]:
+    """Return the canonical parameter names (None returns all parameter names), raise for unknown ones."""
+    # Default to all available parameters
+    available = list_parameters(conn)
+
+    # If None, return all parameters
+    if parameters is None:
+        return available
+
+    # Canonical names (case and P_ prefix do not matter), each only once
+    parameters = list(dict.fromkeys(param_label(p) for p in parameters))
+
+    # Fail (before loading anything) if a requested parameter table is missing
+    unknown = {p for p in parameters if p not in available}
+    if unknown:
+        raise ValueError(f"Unknown parameters: {sorted(unknown)}")
+
+    return parameters
+
+
 def _load_parameter(conn, param, *, converter, lookups, quality_flags, limit, use_density,
-                    on_missing, density_fallback, region, region_name_col, geo_kwargs):
+                    on_missing, density_fallback, region, region_name_col, geo_kwargs, keep_empty=False):
     """Load one parameter for :func:`load_comfort`: Read, refine to the region, convert units, rename.
-    Returns ``(df, unit_ids)`` or ``None`` if no rows are left.
+    Returns ``(df, unit_ids)`` or ``None`` if no rows are left (unless *keep_empty*).
     """
     logger.info("load_comfort: Loading %s...", param)
 
@@ -759,7 +947,7 @@ def _load_parameter(conn, param, *, converter, lookups, quality_flags, limit, us
 
     # Refine to the exact polygon (SQL only filters for the region bbox)
     df = _refine_to_region(df, region, region_name_col)
-    if df.empty:
+    if df.empty and not keep_empty:
         return None
 
     # Track distinct units
@@ -780,7 +968,7 @@ def _load_parameter(conn, param, *, converter, lookups, quality_flags, limit, us
                                          on_missing=on_missing,
                                          density_fallback=density_fallback)
         # Warn and skip when no rows are left
-        if df.empty:
+        if df.empty and not keep_empty:
             logger.warning("load_comfort: No %s rows left after unit conversion", param)
             return None
 
@@ -825,8 +1013,8 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
                 row = group.iloc[0]
                 sid = int(row["ID"]) if "ID" in row.index and pd.notna(row["ID"]) else np.nan
                 meta[key] = {
-                    "latitude": row.get("LATITUDE", np.nan),
                     "longitude": row.get("LONGITUDE", np.nan),
+                    "latitude": row.get("LATITUDE", np.nan),
                     "time": row.get("DATEANDTIME", None),
                     "station_id": sid,
                     "profile_number": int(row["PROFILE_NUMBER"]),
@@ -859,8 +1047,8 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
         data_vars[param] = (["profile", "depth"], arr)
 
     # Build coordinate arrays from profile metadata
-    lats = np.array([meta.get(p, {}).get("latitude", np.nan) for p in all_profiles])
     lons = np.array([meta.get(p, {}).get("longitude", np.nan) for p in all_profiles])
+    lats = np.array([meta.get(p, {}).get("latitude", np.nan) for p in all_profiles])
     station_ids = np.array([meta.get(p, {}).get("station_id", np.nan) for p in all_profiles])
     profile_numbers = np.array([meta[p]["profile_number"] for p in all_profiles])
     cruise_ids = np.array([meta[p]["cruise_id"] for p in all_profiles])
@@ -886,8 +1074,8 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
             "cruise_id": ("profile", cruise_ids),
             "instrument": ("profile", instruments),
             "platform": ("profile", platforms),
-            "latitude": ("profile", lats),
             "longitude": ("profile", lons),
+            "latitude": ("profile", lats),
             "time": ("profile", times),
         },
     )
@@ -897,8 +1085,8 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
 
     # Climate and Forecast (CF) compliant metadata
     ds["depth"].attrs.update({"units": "m", "positive": "down"})
-    ds["latitude"].attrs["units"] = "degrees_north"
     ds["longitude"].attrs["units"] = "degrees_east"
+    ds["latitude"].attrs["units"] = "degrees_north"
     return ds
 
 
@@ -945,8 +1133,8 @@ def _build_scattered_dataset(dfs, lookups, param_unit_ids):
 
         # Define coordinates
         coords[f"{param}_depth"] = (dim, df["LEV_M"].to_numpy(dtype=float))
-        coords[f"{param}_latitude"] = (dim, df["LATITUDE"].to_numpy(dtype=float))
         coords[f"{param}_longitude"] = (dim, df["LONGITUDE"].to_numpy(dtype=float))
+        coords[f"{param}_latitude"] = (dim, df["LATITUDE"].to_numpy(dtype=float))
         try:
             times = pd.to_datetime(df["DATEANDTIME"]).to_numpy()
         except (ValueError, TypeError):
@@ -975,8 +1163,8 @@ def _build_scattered_dataset(dfs, lookups, param_unit_ids):
     # Metadata per parameter
     for param in dfs:
         ds[f"{param}_depth"].attrs.update({"units": "m", "positive": "down"})
-        ds[f"{param}_latitude"].attrs["units"] = "degrees_north"
         ds[f"{param}_longitude"].attrs["units"] = "degrees_east"
+        ds[f"{param}_latitude"].attrs["units"] = "degrees_north"
 
     return ds
 
@@ -985,14 +1173,14 @@ def _read_with_geo(conn, parameter, quality_flags,
                    lon_min=None, lon_max=None, lat_min=None, lat_max=None,
                    depth_min=None, depth_max=None, date_min=None, date_max=None,
                    limit=None, with_temperature=False, with_salinity=False, region_box=None,
-                   profiles=None, extra_station_cols=None, cruise_ids=None):
-    """Read a parameter table with lat/lon/time, pushing all filters to SQL.
+                   profiles=None, extra_station_cols=None, cruise_ids=None, station_ids=None):
+    """Read a parameter table with lon/lat/time, pushing all filters to SQL.
 
     Joins ``P_*`` with ``station``. *with_temperature*/*with_salinity* additionally
     attach the co-located temperature/salinity (needed for unit conversions).
     *region_box* is the bounding box of a region (see :func:`_append_geo_conditions`).
     *profiles* restricts to profile numbers, *cruise_ids* to cruises, *extra_station_cols*
-    adds ``station`` columns.
+    adds ``station`` columns, *station_ids* restricts to stations.
     The ``station`` column ``CRUISE_ID`` is always selected.
     This is the query behind both :func:`read_parameter` and :func:`load_comfort`.
     """
@@ -1016,7 +1204,7 @@ def _read_with_geo(conn, parameter, quality_flags,
         conditions, params, "s.", "s.", "p.", "s.",
         lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
         depth_min=depth_min, depth_max=depth_max, date_min=date_min, date_max=date_max,
-        region_box=region_box, cruise_ids=cruise_ids,
+        region_box=region_box, cruise_ids=cruise_ids, station_ids=station_ids,
     )
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
 
@@ -1030,7 +1218,7 @@ def _read_with_geo(conn, parameter, quality_flags,
             t_conditions, t_params, "s2.", "s2.", "t.", "s2.",
             lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
             depth_min=depth_min, depth_max=depth_max, date_min=date_min, date_max=date_max,
-            region_box=region_box, cruise_ids=cruise_ids,
+            region_box=region_box, cruise_ids=cruise_ids, station_ids=station_ids,
         )
         t_where = ("WHERE " + " AND ".join(t_conditions)) if t_conditions else ""
         ts_select += ", tmp.temperature"
@@ -1047,7 +1235,7 @@ def _read_with_geo(conn, parameter, quality_flags,
             sal_conditions, sal_params, "s2.", "s2.", "t.", "s2.",
             lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max,
             depth_min=depth_min, depth_max=depth_max, date_min=date_min, date_max=date_max,
-            region_box=region_box, cruise_ids=cruise_ids,
+            region_box=region_box, cruise_ids=cruise_ids, station_ids=station_ids,
         )
         sal_where = ("WHERE " + " AND ".join(sal_conditions)) if sal_conditions else ""
         ts_select += ", sal.salinity"
@@ -1080,6 +1268,11 @@ def _read_with_geo(conn, parameter, quality_flags,
     if limit is not None and len(df) > limit:
         logger.warning("%s: limit=%d cut the result, more rows match the filters", table, limit)
         df = df.iloc[:limit]
+
+    # Convert column type to float (empty ones are read as object, which gsw cannot compute with)
+    for col in ("VAL", "LEV_M", "LEV_DBAR", "LONGITUDE", "LATITUDE", "temperature", "salinity"):
+        if col in df.columns and df[col].dtype == object:
+            df[col] = df[col].astype(float)
     return df
 
 
@@ -1110,8 +1303,8 @@ def _append_box_conditions(conditions, params, lon_pfx, lat_pfx, *,
 def _append_geo_conditions(conditions, params, lon_pfx, lat_pfx, depth_pfx, date_pfx, *,
                            lon_min, lon_max, lat_min, lat_max,
                            depth_min, depth_max, date_min, date_max, region_box=None,
-                           cruise_ids=None):
-    """Append spatial/temporal/cruise SQL conditions and ? parameter values in-place."""
+                           cruise_ids=None, station_ids=None):
+    """Append spatial/temporal/cruise/station SQL conditions and ? parameter values in-place."""
     # Append lon/lat conditions
     _append_box_conditions(conditions, params, lon_pfx, lat_pfx,
                            lon_min=lon_min, lon_max=lon_max, lat_min=lat_min, lat_max=lat_max)
@@ -1148,3 +1341,8 @@ def _append_geo_conditions(conditions, params, lon_pfx, lat_pfx, depth_pfx, date
         conditions.append(f"{depth_pfx}ID IN (SELECT ID FROM station WHERE CRUISE_ID IN "
                           "(SELECT value FROM json_each(?)))")
         params.append(json.dumps([int(i) for i in np.atleast_1d(cruise_ids)]))
+
+    # Append station condition (used by iter_comfort)
+    if station_ids is not None:
+        conditions.append(f"{depth_pfx}ID IN (SELECT value FROM json_each(?))")
+        params.append(json.dumps(np.asarray(station_ids).tolist()))

@@ -7,15 +7,17 @@ from .io import (
     connect,
     describe_variables,
     info,
+    iter_comfort,
     list_cruises,
     list_parameters,
     load_comfort,
+    plan_chunks,
     read_parameter,
     read_station,
     subset_region,
 )
 from .qc import QC_ALL, QC_GOOD, QCFilter
-from .gridding import Grid
+from .gridding import Grid, GridAccumulator
 from .units import UnitsConverter
 
 __all__ = [
@@ -23,9 +25,11 @@ __all__ = [
     "connect",
     "describe_variables",
     "info",
+    "iter_comfort",
     "list_cruises",
     "list_parameters",
     "load_comfort",
+    "plan_chunks",
     "read_parameter",
     "read_station",
     "subset_region",
@@ -33,5 +37,6 @@ __all__ = [
     "QC_GOOD",
     "QCFilter",
     "Grid",
+    "GridAccumulator",
     "UnitsConverter",
 ]

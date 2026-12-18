@@ -52,8 +52,8 @@ class TestConversionFormulas:
     def _ts_frame(salinity):
         return pd.DataFrame({
             "VAL": [2.0] * len(salinity), "UNITS_ID": [7] * len(salinity),
-            "salinity": salinity, "LATITUDE": [45.0] * len(salinity),
-            "LONGITUDE": [-30.0] * len(salinity),
+            "salinity": salinity, "LONGITUDE": [-30.0] * len(salinity),
+            "LATITUDE": [45.0] * len(salinity),
         })
 
     # NaN salinity rows get the constant (default density policy), computed rows are untouched, counts logged
@@ -111,7 +111,7 @@ class TestConversionFormulas:
         import gsw
         df = pd.DataFrame({
             "VAL": [2.0], "UNITS_ID": [7], "salinity": [35.0], "temperature": [2.0],
-            "LATITUDE": [45.0], "LONGITUDE": [-30.0],
+            "LONGITUDE": [-30.0], "LATITUDE": [45.0],
         })
         density = formulas.lab_density(df, use_density=True)
         sa = gsw.SA_from_SP(35.0, 0.0, -30.0, 45.0)
@@ -126,7 +126,7 @@ class TestConversionFormulas:
         import gsw
         df = pd.DataFrame({
             "VAL": [2.0], "UNITS_ID": [21], "SALINITY": [34.84], "TEMPERATURE": [6.29],
-            "LATITUDE": [69.07], "LONGITUDE": [17.33],
+            "LONGITUDE": [17.33], "LATITUDE": [69.07],
         })
         density = formulas.real_density(df, use_density=True)
         sa = gsw.SA_from_SP(34.84, 0.0, 17.33, 69.07)
@@ -137,7 +137,7 @@ class TestConversionFormulas:
     def test_chlorophyll_uses_real_density_ammonium_lab_density(self, formulas):
         df = pd.DataFrame({
             "VAL": [1.0], "UNITS_ID": [4], "salinity": [35.0], "temperature": [2.0],
-            "LATITUDE": [45.0], "LONGITUDE": [-30.0],
+            "LONGITUDE": [-30.0], "LATITUDE": [45.0],
         })
         chl = formulas.microgramPerLiter_microgramPerKilogram(df, "P_CHLOROPHYLL", True)
         amm = formulas.microgramPerLiter_microgramPerKilogram(df, "P_AMMONIUM", True)
@@ -167,7 +167,7 @@ class TestConvertDataframe:
     def test_density_fallback_policies(self):
         uc = _make_converter(table="P_DIC")
         df = pd.DataFrame({"VAL": [2.0, 2.0], "UNITS_ID": [7, 7], "salinity": [35.0, np.nan],
-                           "LATITUDE": [45.0, 45.0], "LONGITUDE": [-30.0, -30.0]})
+                           "LONGITUDE": [-30.0, -30.0], "LATITUDE": [45.0, 45.0]})
 
         # Constant density policy
         constant = uc.convert_dataframe(df, "P_DIC", use_density=True)
@@ -204,7 +204,7 @@ class TestConvertDataframe:
         expected = 80.0 * float(gsw.O2sol_SP_pt(35.0, 10.0)) / 100
         assert np.isclose(result["VAL"].iloc[0], expected)
 
-    # Without pressure/lat/lon, in-situ T is used as pt0 (logged)
+    # Without pressure/lon/lat, in-situ T is used as pt0 (logged)
     def test_percent_without_geo_warns_and_approximates(self, caplog):
         uc = _make_converter()
         df = pd.DataFrame({"VAL": [80.0], "UNITS_ID": [10], "salinity": [35.0], "temperature": [10.0]})
@@ -212,12 +212,12 @@ class TestConvertDataframe:
             uc.convert_dataframe(df, "P_OXYGEN")
         assert "using in-situ temperature as an approximation" in caplog.text
 
-    # With pressure/lat/lon present, real potential temperature (pt0) is used
+    # With pressure/lon/lat present, real potential temperature (pt0) is used
     def test_percent_with_geo_uses_real_pt0(self):
         uc = _make_converter()
         df = pd.DataFrame({"VAL": [80.0], "UNITS_ID": [10],
                            "salinity": [35.0], "temperature": [10.0],
-                           "LEV_DBAR": [2000.0], "LATITUDE": [45.0], "LONGITUDE": [-30.0]})
+                           "LEV_DBAR": [2000.0], "LONGITUDE": [-30.0], "LATITUDE": [45.0]})
         result = uc.convert_dataframe(df, "P_OXYGEN")
 
         sa = gsw.SA_from_SP(35.0, 2000.0, -30.0, 45.0)
@@ -230,7 +230,7 @@ class TestConvertDataframe:
 
     @staticmethod
     def _saturation_frame(**extra):
-        data = {"VAL": [80.0], "UNITS_ID": [10], "salinity": [35.0], "temperature": [10.0], "LATITUDE": [45.0], "LONGITUDE": [-30.0]}
+        data = {"VAL": [80.0], "UNITS_ID": [10], "salinity": [35.0], "temperature": [10.0], "LONGITUDE": [-30.0], "LATITUDE": [45.0]}
         data.update({k: [v] for k, v in extra.items()})
         return pd.DataFrame(data)
 
@@ -466,7 +466,7 @@ class TestRequiredInputs:
     def test_declared_inputs_match_formulas(self, source, target, table):
         uc = _make_converter(default_unit=target, table=table)
         full = pd.DataFrame({"VAL": [2.0], "UNITS_ID": [source], "salinity": [35.0], "temperature": [10.0],
-                             "LATITUDE": [45.0], "LONGITUDE": [-30.0]})
+                             "LONGITUDE": [-30.0], "LATITUDE": [45.0]})
         def convert(df, use_density):
             # Conversion returning only first row
             return float(uc.convert_dataframe(df, table, use_density=use_density)["VAL"].iloc[0])
@@ -509,68 +509,68 @@ class TestDefaultUnitName:
 CONVERSION_REFERENCE = pd.DataFrame([
     # --- ALKALINITY 5->3: meq/L -> umol/kg, VAL * 1000 / density (App. C: lab_dens) ---
     dict(param_name="ALKALINITY", UNITS_ID_in=5, VAL=2.327, station_id=3000009, LEV_M=0,
-         salinity=33.2100, temperature=4.460000, LATITUDE=60.30000, LONGITUDE=2.95000,
+         salinity=33.2100, temperature=4.460000, LONGITUDE=2.95000, LATITUDE=60.30000,
          VAL_CONVERTED_NO_DENSITY=2.327 * 1000 / 1.025,
          VAL_CONVERTED_DENSITY=2.327 * 1000 / 1.022863),
     dict(param_name="ALKALINITY", UNITS_ID_in=5, VAL=8.080, station_id=3049211, LEV_M=20,
-         salinity=29.9400, temperature=6.700000, LATITUDE=69.67500, LONGITUDE=60.33333,
+         salinity=29.9400, temperature=6.700000, LONGITUDE=60.33333, LATITUDE=69.67500,
          VAL_CONVERTED_NO_DENSITY=8.080 * 1000 / 1.025,
          VAL_CONVERTED_DENSITY=8.080 * 1000 / 1.020383),
     dict(param_name="ALKALINITY", UNITS_ID_in=5, VAL=32.000, station_id=3050147, LEV_M=75,
-         salinity=34.6500, temperature=-0.940000, LATITUDE=78.66500, LONGITUDE=71.13333,
+         salinity=34.6500, temperature=-0.940000, LONGITUDE=71.13333, LATITUDE=78.66500,
          VAL_CONVERTED_NO_DENSITY=32.000 * 1000 / 1.025,
          VAL_CONVERTED_DENSITY=32.000 * 1000 / 1.023957),
 
     # --- AMMONIUM 4->14: ug/L -> ug/kg, VAL / density (App. C: lab_dens) ---
     dict(param_name="AMMONIUM", UNITS_ID_in=4, VAL=0.411635, station_id=2000519, LEV_M=28.9506,
-         salinity=34.271000, temperature=-1.731350, LATITUDE=82.16267, LONGITUDE=94.81550,
+         salinity=34.271000, temperature=-1.731350, LONGITUDE=94.81550, LATITUDE=82.16267,
          VAL_CONVERTED_NO_DENSITY=0.411635 / 1.025,
          VAL_CONVERTED_DENSITY=0.411635 / 1.023669),
     dict(param_name="AMMONIUM", UNITS_ID_in=4, VAL=0.207408, station_id=2000520, LEV_M=3.6478,
-         salinity=33.0145, temperature=-0.554325, LATITUDE=81.80217, LONGITUDE=94.29367,
+         salinity=33.0145, temperature=-0.554325, LONGITUDE=94.29367, LATITUDE=81.80217,
          VAL_CONVERTED_NO_DENSITY=0.207408 / 1.025,
          VAL_CONVERTED_DENSITY=0.207408 / 1.022715),
     dict(param_name="AMMONIUM", UNITS_ID_in=4, VAL=5.509733, station_id=2000531, LEV_M=99.2243,
-         salinity=34.5550, temperature=-0.791340, LATITUDE=77.28983, LONGITUDE=125.81100,
+         salinity=34.5550, temperature=-0.791340, LONGITUDE=125.81100, LATITUDE=77.28983,
          VAL_CONVERTED_NO_DENSITY=5.509733 / 1.025,
          VAL_CONVERTED_DENSITY=5.509733 / 1.023886),
 
     # --- CHLOROPHYLL 4->14: ug/L -> ug/kg, VAL / density (App. C: real_dens) ---
     dict(param_name="CHLOROPHYLL", UNITS_ID_in=4, VAL=0.215819, station_id=2000403, LEV_M=50.418,
-         salinity=34.584922, temperature=-0.571510, LATITUDE=80.98483, LONGITUDE=72.92750,
+         salinity=34.584922, temperature=-0.571510, LONGITUDE=72.92750, LATITUDE=80.98483,
          VAL_CONVERTED_NO_DENSITY=0.215819 / 1.025,
          VAL_CONVERTED_DENSITY=0.215819 / 1.027801),
     dict(param_name="CHLOROPHYLL", UNITS_ID_in=4, VAL=3.841, station_id=2000326, LEV_M=5,
-         salinity=32.471, temperature=-1.620000, LATITUDE=82.25600, LONGITUDE=60.09000,
+         salinity=32.471, temperature=-1.620000, LONGITUDE=60.09000, LATITUDE=82.25600,
          VAL_CONVERTED_NO_DENSITY=3.841 / 1.025,
          VAL_CONVERTED_DENSITY=3.841 / 1.026126),
     dict(param_name="CHLOROPHYLL", UNITS_ID_in=4, VAL=43.680, station_id=32035816, LEV_M=2,
-         salinity=30.1350, temperature=6.720000, LATITUDE=34.55000, LONGITUDE=135.28000,
+         salinity=30.1350, temperature=6.720000, LONGITUDE=135.28000, LATITUDE=34.55000,
          VAL_CONVERTED_NO_DENSITY=43.680 / 1.025,
          VAL_CONVERTED_DENSITY=43.680 / 1.023626),
 
     # --- DIC 7->3: mmol/L -> umol/kg, VAL * 1000 / density (App. C: lab_dens) ---
     dict(param_name="DIC", UNITS_ID_in=7, VAL=1.966, station_id=33133561, LEV_M=0,
-         salinity=34.3033, temperature=27.800000, LATITUDE=12.10000, LONGITUDE=154.90000,
+         salinity=34.3033, temperature=27.800000, LONGITUDE=154.90000, LATITUDE=12.10000,
          VAL_CONVERTED_NO_DENSITY=1.966 * 1000 / 1.025,
          VAL_CONVERTED_DENSITY=1.966 * 1000 / 1.023693),
     dict(param_name="DIC", UNITS_ID_in=7, VAL=2.2903, station_id=32929404, LEV_M=173.5,
-         salinity=34.6240, temperature=-1.878000, LATITUDE=-76.50097, LONGITUDE=177.96730,
+         salinity=34.6240, temperature=-1.878000, LONGITUDE=177.96730, LATITUDE=-76.50097,
          VAL_CONVERTED_NO_DENSITY=2.2903 * 1000 / 1.025,
          VAL_CONVERTED_DENSITY=2.2903 * 1000 / 1.023939),
 
     # --- DIN 4->14: ug/L -> ug/kg, VAL / density (App. C: lab_dens)
     # Rows 1 and 2 average two duplicate-cast readings at the same (ID, LEV_M) ---
     dict(param_name="DIN", UNITS_ID_in=4, VAL=0.463373, station_id=2000519, LEV_M=2.9203,
-         salinity=32.1265, temperature=-1.501450, LATITUDE=82.16267, LONGITUDE=94.81550,
+         salinity=32.1265, temperature=-1.501450, LONGITUDE=94.81550, LATITUDE=82.16267,
          VAL_CONVERTED_NO_DENSITY=0.463373 / 1.025,
          VAL_CONVERTED_DENSITY=0.463373 / 1.022041),
     dict(param_name="DIN", UNITS_ID_in=4, VAL=0.943360, station_id=2000524, LEV_M=10.1239,
-         salinity=33.1130, temperature=-1.310550, LATITUDE=82.09733, LONGITUDE=94.78450,
+         salinity=33.1130, temperature=-1.310550, LONGITUDE=94.78450, LATITUDE=82.09733,
          VAL_CONVERTED_NO_DENSITY=0.943360 / 1.025,
          VAL_CONVERTED_DENSITY=0.943360 / 1.022790),
     dict(param_name="DIN", UNITS_ID_in=4, VAL=9.666824, station_id=2000529, LEV_M=100.214,
-         salinity=34.5440, temperature=-1.307950, LATITUDE=77.12217, LONGITUDE=125.79833,
+         salinity=34.5440, temperature=-1.307950, LONGITUDE=125.79833, LATITUDE=77.12217,
          VAL_CONVERTED_NO_DENSITY=9.666824 / 1.025,
          VAL_CONVERTED_DENSITY=9.666824 / 1.023877),
 
@@ -582,15 +582,15 @@ CONVERSION_REFERENCE = pd.DataFrame([
 
     # --- OXYGEN 21->3: mL/L -> umol/kg, VAL * 44.661 / density (App. C: real_dens) ---
     dict(param_name="OXYGEN", UNITS_ID_in=21, VAL=6.793, station_id=2000188, LEV_M=0,
-         salinity=29.7800, temperature=1.608000, LATITUDE=76.73800, LONGITUDE=125.90500,
+         salinity=29.7800, temperature=1.608000, LONGITUDE=125.90500, LATITUDE=76.73800,
          VAL_CONVERTED_NO_DENSITY=6.793 * 44.661 / 1.025,
          VAL_CONVERTED_DENSITY=6.793 * 44.661 / 1.023820),
     dict(param_name="OXYGEN", UNITS_ID_in=21, VAL=6.523, station_id=2000190, LEV_M=54.4164,
-         salinity=34.0970, temperature=-1.327000, LATITUDE=77.16600, LONGITUDE=125.98900,
+         salinity=34.0970, temperature=-1.327000, LONGITUDE=125.98900, LATITUDE=77.16600,
          VAL_CONVERTED_NO_DENSITY=6.523 * 44.661 / 1.025,
          VAL_CONVERTED_DENSITY=6.523 * 44.661 / 1.027437),
     dict(param_name="OXYGEN", UNITS_ID_in=21, VAL=6.199, station_id=2000208, LEV_M=1096.317,
-         salinity=34.8830, temperature=-0.235000, LATITUDE=79.93100, LONGITUDE=142.24500,
+         salinity=34.8830, temperature=-0.235000, LONGITUDE=142.24500, LATITUDE=79.93100,
          VAL_CONVERTED_NO_DENSITY=6.199 * 44.661 / 1.025,
          VAL_CONVERTED_DENSITY=6.199 * 44.661 / 1.028028),
 
@@ -611,23 +611,23 @@ CONVERSION_REFERENCE = pd.DataFrame([
 
     # --- 4->3: ug/L -> umol/kg, VAL / (molar_mass * density) (App. C: lab_dens) ---
     dict(param_name="P_NITRATE", UNITS_ID_in=4, VAL=2.186492, station_id=2000519, LEV_M=28.9506,
-         salinity=34.271, LATITUDE=82.16267, LONGITUDE=94.81550,
+         salinity=34.271, LONGITUDE=94.81550, LATITUDE=82.16267,
          VAL_CONVERTED_NO_DENSITY=2.186492 / (14.00672 * 1.025),
          VAL_CONVERTED_DENSITY=2.186492 / (14.00672 * 1.023669)),
     dict(param_name="P_NITRATENITRITE", UNITS_ID_in=4, VAL=2.238267, station_id=2000519, LEV_M=28.9506,
-         salinity=34.271, LATITUDE=82.16267, LONGITUDE=94.81550,
+         salinity=34.271, LONGITUDE=94.81550, LATITUDE=82.16267,
          VAL_CONVERTED_NO_DENSITY=2.238267 / (14.00672 * 1.025),
          VAL_CONVERTED_DENSITY=2.238267 / (14.00672 * 1.023669)),
     dict(param_name="P_NITRITE", UNITS_ID_in=4, VAL=0.051775, station_id=2000519, LEV_M=28.9506,
-         salinity=34.271, LATITUDE=82.16267, LONGITUDE=94.81550,
+         salinity=34.271, LONGITUDE=94.81550, LATITUDE=82.16267,
          VAL_CONVERTED_NO_DENSITY=0.051775 / (14.00672 * 1.025),
          VAL_CONVERTED_DENSITY=0.051775 / (14.00672 * 1.023669)),
     dict(param_name="P_PHOSPHATE", UNITS_ID_in=4, VAL=0.206446, station_id=2000519, LEV_M=28.9506,
-         salinity=34.271, LATITUDE=82.16267, LONGITUDE=94.81550,
+         salinity=34.271, LONGITUDE=94.81550, LATITUDE=82.16267,
          VAL_CONVERTED_NO_DENSITY=0.206446 / (30.973762 * 1.025),
          VAL_CONVERTED_DENSITY=0.206446 / (30.973762 * 1.023669)),
     dict(param_name="P_SILICATE", UNITS_ID_in=4, VAL=0.971907, station_id=2000519, LEV_M=28.9506,
-         salinity=34.271, LATITUDE=82.16267, LONGITUDE=94.81550,
+         salinity=34.271, LONGITUDE=94.81550, LATITUDE=82.16267,
          VAL_CONVERTED_NO_DENSITY=0.971907 / (28.085530 * 1.025),
          VAL_CONVERTED_DENSITY=0.971907 / (28.085530 * 1.023669)),
 
@@ -643,15 +643,15 @@ CONVERSION_REFERENCE = pd.DataFrame([
 
     # --- OXYGEN 10->3: percent saturation -> umol/kg, VAL * gsw.O2sol_SP_pt(S, pt0) / 100
     dict(param_name="OXYGEN", UNITS_ID_in=10, VAL=94.0, station_id=3048001, LEV_M=0,
-         salinity=34.05, temperature=-1.60, LATITUDE=81.85000, LONGITUDE=57.75000, LEV_DBAR=0.0,
+         salinity=34.05, temperature=-1.60, LONGITUDE=57.75000, LATITUDE=81.85000, LEV_DBAR=0.0,
          VAL_CONVERTED_NO_DENSITY=94.0 * 365.660594 / 100,   # pt0=-1.600000 (surface)
          VAL_CONVERTED_DENSITY=94.0 * 365.660594 / 100),
     dict(param_name="OXYGEN", UNITS_ID_in=10, VAL=87.0, station_id=3048002, LEV_M=100,
-         salinity=34.69, temperature=-0.46, LATITUDE=81.96667, LONGITUDE=57.08333, LEV_DBAR=101.0997,
+         salinity=34.69, temperature=-0.46, LONGITUDE=57.08333, LATITUDE=81.96667, LEV_DBAR=101.0997,
          VAL_CONVERTED_NO_DENSITY=87.0 * 352.994255 / 100,   # pt0=-0.463193
          VAL_CONVERTED_DENSITY=87.0 * 352.994255 / 100),
     dict(param_name="OXYGEN", UNITS_ID_in=10, VAL=91.8, station_id=3060515, LEV_M=395,
-         salinity=34.84, temperature=6.29, LATITUDE=69.06667, LONGITUDE=17.33333, LEV_DBAR=399.4032,
+         salinity=34.84, temperature=6.29, LONGITUDE=17.33333, LATITUDE=69.06667, LEV_DBAR=399.4032,
          VAL_CONVERTED_NO_DENSITY=91.8 * 298.837173 / 100,   # pt0=6.254190
          VAL_CONVERTED_DENSITY=91.8 * 298.837173 / 100),
 ])

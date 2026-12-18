@@ -46,39 +46,39 @@ class TestDistanceToCoast:
 
     # Output is a pandas Series
     def test_returns_series(self):
-        df = pd.DataFrame({"LATITUDE": [0.0], "LONGITUDE": [0.0]})
+        df = pd.DataFrame({"LONGITUDE": [0.0], "LATITUDE": [0.0]})
         result = distance_to_coast(df, coastline_geom=self._vertical_coastline())
         assert isinstance(result, pd.Series)
 
     # One distance value per input row
     def test_length_matches_input(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 5.0], "LONGITUDE": [1.0, 2.0]})
+        df = pd.DataFrame({"LONGITUDE": [1.0, 2.0], "LATITUDE": [0.0, 5.0]})
         result = distance_to_coast(df, coastline_geom=self._vertical_coastline())
         assert len(result) == 2
 
     # Output index matches the input DataFrame's index
     def test_preserves_index(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 0.0], "LONGITUDE": [1.0, 2.0]},
+        df = pd.DataFrame({"LONGITUDE": [1.0, 2.0], "LATITUDE": [0.0, 0.0]},
                           index=[10, 20])
         result = distance_to_coast(df, coastline_geom=self._vertical_coastline())
         assert list(result.index) == [10, 20]
 
     def test_point_on_coast_near_zero(self):
         # A point at lon=0 is on the coastline, i.e. distance should be ~0 km
-        df = pd.DataFrame({"LATITUDE": [0.0], "LONGITUDE": [0.0]})
+        df = pd.DataFrame({"LONGITUDE": [0.0], "LATITUDE": [0.0]})
         result = distance_to_coast(df, coastline_geom=self._vertical_coastline())
         assert float(result.iloc[0]) < 1.0
 
     # Points farther from the coastline get a larger distance
     def test_distance_increases_with_separation(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 0.0], "LONGITUDE": [1.0, 5.0]})
+        df = pd.DataFrame({"LONGITUDE": [1.0, 5.0], "LATITUDE": [0.0, 0.0]})
         result = distance_to_coast(df, coastline_geom=self._vertical_coastline())
         assert result.iloc[0] < result.iloc[1]
 
     # Distance to the equator should be about right
     def test_approximate_distance_at_equator(self):
         # 1° of longitude at the equator ≈ 111 km
-        df = pd.DataFrame({"LATITUDE": [0.0], "LONGITUDE": [1.0]})
+        df = pd.DataFrame({"LONGITUDE": [1.0], "LATITUDE": [0.0]})
         result = distance_to_coast(df, coastline_geom=self._vertical_coastline())
         assert 100.0 < float(result.iloc[0]) < 125.0
 
@@ -86,14 +86,14 @@ class TestDistanceToCoast:
     def test_list_of_geometries(self):
         from shapely.geometry import LineString
         geoms = [LineString([(0.0, lat), (0.0, lat + 1)]) for lat in range(-10, 10)]
-        df = pd.DataFrame({"LATITUDE": [0.0], "LONGITUDE": [1.0]})
+        df = pd.DataFrame({"LONGITUDE": [1.0], "LATITUDE": [0.0]})
         result = distance_to_coast(df, coastline_geom=geoms)
         assert 100.0 < float(result.iloc[0]) < 125.0
 
     # Nearest vertex is also found at high latitude
     def test_nearest_vertex_at_high_latitude (self):
         from shapely.geometry import MultiPoint
-        df = pd.DataFrame({"LATITUDE": [80.0], "LONGITUDE": [0.0]})  # observation at 80°N, 0°E
+        df = pd.DataFrame({"LONGITUDE": [0.0], "LATITUDE": [80.0]})  # observation at 80°N, 0°E
         # Coast vertex A is 10° east on the same parallel (~192 km away), nearer than vertex B, 2° north (~222 km away)
         coast = MultiPoint([(10.0, 80.0), (0.0, 82.0)])  # coast close to North Pole
         result = distance_to_coast(df, coastline_geom=coast)
@@ -103,14 +103,14 @@ class TestDistanceToCoast:
     def test_across_antimeridian(self):
         from shapely.geometry import LineString
         coast = LineString([(-179.0, lat) for lat in range(-10, 11)])
-        df = pd.DataFrame({"LATITUDE": [0.0], "LONGITUDE": [179.0]})
+        df = pd.DataFrame({"LONGITUDE": [179.0], "LATITUDE": [0.0]})
         result = distance_to_coast(df, coastline_geom=coast)
         assert 215.0 < float(result.iloc[0]) < 230.0
 
     # Invalid coordinates give NaN, valid rows are unaffected
     def test_invalid_coordinates_give_nan(self, caplog):
-        df = pd.DataFrame({"LATITUDE": [0.0, np.nan, 95.0, 0.0, 0.0],
-                           "LONGITUDE": [1.0, 1.0, 1.0, np.nan, 200.0]})
+        df = pd.DataFrame({"LONGITUDE": [1.0, 1.0, 1.0, np.nan, 200.0],
+                           "LATITUDE": [0.0, np.nan, 95.0, 0.0, 0.0]})
         with caplog.at_level("WARNING"):
             result = distance_to_coast(df, coastline_geom=self._vertical_coastline())
         assert np.isfinite(result.iloc[0])
@@ -119,13 +119,13 @@ class TestDistanceToCoast:
 
     # Empty input df returns empty result (no error)
     def test_empty_dataframe(self):
-        df = pd.DataFrame({"LATITUDE": [], "LONGITUDE": []})
+        df = pd.DataFrame({"LONGITUDE": [], "LATITUDE": []})
         result = distance_to_coast(df, coastline_geom=self._vertical_coastline())
         assert len(result) == 0
 
     # Distances are never negative
     def test_non_negative(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 5.0, -5.0], "LONGITUDE": [3.0, 1.0, 7.0]})
+        df = pd.DataFrame({"LONGITUDE": [3.0, 1.0, 7.0], "LATITUDE": [0.0, 5.0, -5.0]})
         result = distance_to_coast(df, coastline_geom=self._vertical_coastline())
         assert (result >= 0).all()
 
@@ -133,28 +133,28 @@ class TestDistanceToCoast:
 class TestAlongTrackDistance:
     # The first station along the track is the distance origin
     def test_first_station_is_zero(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 0.0], "LONGITUDE": [0.0, 1.0]})
+        df = pd.DataFrame({"LONGITUDE": [0.0, 1.0], "LATITUDE": [0.0, 0.0]})
         result = along_track_distance(df)
         assert result.iloc[0] == 0.0
 
     # Cumulative distance grows monotonically along a straight track
     def test_monotonically_increases_along_straight_track(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 0.0, 0.0], "LONGITUDE": [0.0, 1.0, 2.0]})
+        df = pd.DataFrame({"LONGITUDE": [0.0, 1.0, 2.0], "LATITUDE": [0.0, 0.0, 0.0]})
         result = along_track_distance(df)
         assert result.iloc[0] < result.iloc[1] < result.iloc[2]
 
     # The distance the equator is about right
     def test_approximate_distance_at_equator(self):
         # 1 degree of longitude at the equator is about 111 km
-        df = pd.DataFrame({"LATITUDE": [0.0, 0.0], "LONGITUDE": [0.0, 1.0]})
+        df = pd.DataFrame({"LONGITUDE": [0.0, 1.0], "LATITUDE": [0.0, 0.0]})
         result = along_track_distance(df)
         assert 100.0 < float(result.iloc[1]) < 125.0
 
-    # Two depth levels at the same station (repeated lat/lon) share one distance
+    # Two depth levels at the same station (repeated lon/lat) share one distance
     def test_repeated_station_gets_same_distance(self):
         df = pd.DataFrame({
-            "LATITUDE": [0.0, 0.0, 1.0],
             "LONGITUDE": [0.0, 0.0, 0.0],
+            "LATITUDE": [0.0, 0.0, 1.0],
             "LEV_M": [0, 10, 0],
         })
         result = along_track_distance(df)
@@ -165,8 +165,8 @@ class TestAlongTrackDistance:
     def test_order_col_reorders_stations(self):
         # Out-of-order rows: station at lon=2 was visited before lon=1
         df = pd.DataFrame({
-            "LATITUDE": [0.0, 0.0, 0.0],
             "LONGITUDE": [0.0, 2.0, 1.0],
+            "LATITUDE": [0.0, 0.0, 0.0],
             "SEQ": [0, 2, 1],
         })
         result = along_track_distance(df, order_col="SEQ")
@@ -179,8 +179,8 @@ class TestAlongTrackDistance:
     def test_station_col_separates_revisited_position(self):
         df = pd.DataFrame({
             "ID": [1, 2, 3],
-            "LATITUDE": [0.0, 0.0, 0.0],
             "LONGITUDE": [0.0, 1.0, 0.0],
+            "LATITUDE": [0.0, 0.0, 0.0],
         })
         by_coords = along_track_distance(df)
         by_id = along_track_distance(df, station_col="ID")
@@ -193,8 +193,8 @@ class TestAlongTrackDistance:
         df = pd.DataFrame({
             "CRUISE": ["x", "x", "x"],
             "ID": [1, 1, 2],
-            "LATITUDE": [0.0, 0.0, 0.0],
             "LONGITUDE": [0.0, 0.0, 1.0],
+            "LATITUDE": [0.0, 0.0, 0.0],
             "LEV_M": [0, 10, 0],
         })
         result = along_track_distance(df, station_col=["CRUISE", "ID"])
@@ -205,8 +205,8 @@ class TestAlongTrackDistance:
     def test_order_uses_earliest_value_per_station(self):
         df = pd.DataFrame({
             "ID": [1, 1, 2],
-            "LATITUDE": [0.0, 0.0, 0.0],
             "LONGITUDE": [2.0, 2.0, 1.0],
+            "LATITUDE": [0.0, 0.0, 0.0],
             "SEQ": [9, 1, 5],
         })
         result = along_track_distance(df, order_col="SEQ", station_col="ID")
@@ -216,19 +216,19 @@ class TestAlongTrackDistance:
 
     # An unknown station column raises an error
     def test_missing_station_col_raises(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 1.0], "LONGITUDE": [0.0, 0.0]})
+        df = pd.DataFrame({"LONGITUDE": [0.0, 0.0], "LATITUDE": [0.0, 1.0]})
         with pytest.raises(KeyError):
             along_track_distance(df, station_col="ID")
 
     # Output index matches the input DataFrame's index
     def test_preserves_index(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 1.0], "LONGITUDE": [0.0, 0.0]}, index=[10, 20])
+        df = pd.DataFrame({"LONGITUDE": [0.0, 0.0], "LATITUDE": [0.0, 1.0]}, index=[10, 20])
         result = along_track_distance(df)
         assert list(result.index) == [10, 20]
 
     # Distances are never negative
     def test_non_negative(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, -3.0, 5.0], "LONGITUDE": [3.0, 1.0, -7.0]})
+        df = pd.DataFrame({"LONGITUDE": [3.0, 1.0, -7.0], "LATITUDE": [0.0, -3.0, 5.0]})
         result = along_track_distance(df)
         assert (result >= 0).all()
 
@@ -236,8 +236,8 @@ class TestAlongTrackDistance:
 def _obs_df():
     """Three observations: one north, one south, one outside both boxes."""
     return pd.DataFrame({
-        "LATITUDE": [15.0, -10.0, 50.0],
         "LONGITUDE": [5.0, 5.0, 5.0],
+        "LATITUDE": [15.0, -10.0, 50.0],
         "VAL": [1.0, 2.0, 3.0],
     })
 
@@ -291,7 +291,7 @@ class TestWaterMassMasks:
         regions = {
             "box": Polygon([(0, 0), (10, 0), (10, 10), (0, 10)]),
         }
-        df = pd.DataFrame({"LATITUDE": [5.0, 50.0], "LONGITUDE": [5.0, 50.0]})
+        df = pd.DataFrame({"LONGITUDE": [5.0, 50.0], "LATITUDE": [5.0, 50.0]})
         result = water_mass_masks(df, regions)
         assert result["region"].iloc[0] == "box"
         assert pd.isna(result["region"].iloc[1])
@@ -336,13 +336,13 @@ class TestWaterMassMasks:
 
     # Points on a region edge are assigned, not dropped
     def test_boundary_point_is_assigned(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 5.0], "LONGITUDE": [5.0, 0.0]})
+        df = pd.DataFrame({"LONGITUDE": [5.0, 0.0], "LATITUDE": [0.0, 5.0]})
         result = water_mass_masks(df, self._adjacent_boxes())
         assert list(result["region"]) == ["a", "a"]
 
     # A point on a shared edge goes to the first region, in either order
     def test_shared_boundary_first_region_wins(self):
-        df = pd.DataFrame({"LATITUDE": [5.0], "LONGITUDE": [10.0]})
+        df = pd.DataFrame({"LONGITUDE": [10.0], "LATITUDE": [5.0]})
         boxes = self._adjacent_boxes()
         assert water_mass_masks(df, boxes)["region"].iloc[0] == "a"
         reversed_boxes = {k: boxes[k] for k in ("b", "a")}
@@ -363,7 +363,7 @@ class TestWaterMassMasks:
             {"name": ["box"], "geometry": [Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])]},
             crs="EPSG:4326",
         ).to_crs("EPSG:3857")
-        df = pd.DataFrame({"LATITUDE": [5.0, 50.0], "LONGITUDE": [5.0, 50.0]})
+        df = pd.DataFrame({"LONGITUDE": [5.0, 50.0], "LATITUDE": [5.0, 50.0]})
         result = water_mass_masks(df, gdf)
         assert result["region"].iloc[0] == "box"
         assert pd.isna(result["region"].iloc[1])
@@ -374,14 +374,14 @@ class TestWaterMassMasks:
         import geopandas as gpd
         from shapely.geometry import Polygon
         gdf = gpd.GeoDataFrame({"name": ["box"], "geometry": [Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])]})
-        df = pd.DataFrame({"LATITUDE": [5.0], "LONGITUDE": [5.0]})
+        df = pd.DataFrame({"LONGITUDE": [5.0], "LATITUDE": [5.0]})
         with caplog.at_level("WARNING"):
             result = water_mass_masks(df, gdf)
         assert result["region"].iloc[0] == "box"
         assert "no CRS" in caplog.text
 
     @pytest.mark.skipif(not _has_geopandas, reason="geopandas not installed ([geo] extra)")
-    # Without a CRS, invalid lat/lon coordinates raise instead of silently matching nothing
+    # Without a CRS, invalid lon/lat coordinates raise instead of silently matching nothing
     def test_geodataframe_without_crs_projected_raises(self):
         import geopandas as gpd
         from shapely.geometry import Polygon
@@ -650,7 +650,7 @@ class TestLoadBasins:
     # The result composes with water_mass_masks
     def test_composes_with_water_mass_masks(self, tmp_path):
         gdf = load_basins(self._write_shapefile(tmp_path))
-        obs = pd.DataFrame({"LATITUDE": [30.0, -30.0], "LONGITUDE": [-40.0, -20.0]})
+        obs = pd.DataFrame({"LONGITUDE": [-40.0, -20.0], "LATITUDE": [30.0, -30.0]})
         result = water_mass_masks(obs, gdf, region_name_col="basin_name")
         assert list(result["region"]) == ["North Atlantic Ocean", "South Atlantic Ocean"]
 
@@ -661,12 +661,12 @@ class TestLoadJennigesProvinces:
         """Write a minimal Jenniges-style CSV and return its path."""
         path = tmp_path / "cluster_set.csv"
         path.write_text(
-            "LEV_M,LATITUDE,LONGITUDE,label,color\n"
-            "0,50.0,-30.0,1,#ff0000\n"
-            "0,55.0,-25.0,2,#00ff00\n"
-            "0,60.0,-20.0,1,#ff0000\n"
-            "100,50.0,-30.0,3,#0000ff\n"
-            "100,55.0,-25.0,3,#0000ff\n"
+            "LEV_M,LONGITUDE,LATITUDE,label,color\n"
+            "0,-30.0,50.0,1,#ff0000\n"
+            "0,-25.0,55.0,2,#00ff00\n"
+            "0,-20.0,60.0,1,#ff0000\n"
+            "100,-30.0,50.0,3,#0000ff\n"
+            "100,-25.0,55.0,3,#0000ff\n"
         )
         return path
 
@@ -705,7 +705,7 @@ class TestLoadJennigesProvinces:
     # A required column absent from the CSV raises with its name in the message
     def test_missing_column(self, tmp_path):
         path = tmp_path / "bad.csv"
-        path.write_text("LATITUDE,LONGITUDE\n50,30\n")
+        path.write_text("LONGITUDE,LATITUDE\n30,50\n")
         with pytest.raises(ValueError, match="label"):
             load_jenniges_provinces(path)
 
@@ -717,24 +717,24 @@ class TestLoadBiomes:
         # Generate dummy Fay and McKinley biome data
         import xarray as xr
 
-        lat = np.array([-10.0, 0.0, 10.0])
         lon = np.array([-30.0, -20.0])
+        lat = np.array([-10.0, 0.0, 10.0])
         if with_time:
-            data = np.array([[[1, 2], [np.nan, 3], [2, 2]],
-                              [[1, 1], [3, 3], [2, np.nan]]])
+            data = np.array([[[1, np.nan, 2], [2, 3, 2]],
+                              [[1, 3, 2], [1, 3, np.nan]]])
             da = xr.DataArray(
-                data, dims=("time", "lat", "lon"),
-                coords={"time": [0, 1], "lat": lat, "lon": lon},
+                data, dims=("time", "lon", "lat"),
+                coords={"time": [0, 1], "lon": lon, "lat": lat},
             )
         else:
-            data = np.array([[1, 2], [np.nan, 3], [2, 2]])
-            da = xr.DataArray(data, dims=("lat", "lon"), coords={"lat": lat, "lon": lon})
+            data = np.array([[1, np.nan, 2], [2, 3, 2]])
+            da = xr.DataArray(data, dims=("lon", "lat"), coords={"lon": lon, "lat": lat})
         ds = xr.Dataset({"biomes": da})
         path = tmp_path / "biomes.nc"
         ds.to_netcdf(path)
         return path
 
-    # Output is flattened to LATITUDE, LONGITUDE, label
+    # Output is flattened to LONGITUDE, LATITUDE, label
     def test_returns_flattened_dataframe(self, tmp_path):
         result = load_biomes(self._write_biomes_nc(tmp_path), biome_var="biomes")
         assert list(result.columns) == ["LONGITUDE", "LATITUDE", "label"]
@@ -748,7 +748,7 @@ class TestLoadBiomes:
     # Result composes with classify_from_grid for point classification
     def test_composes_with_classify_from_grid(self, tmp_path):
         grid = load_biomes(self._write_biomes_nc(tmp_path), biome_var="biomes")
-        obs = pd.DataFrame({"LATITUDE": [0.1], "LONGITUDE": [-19.9]})
+        obs = pd.DataFrame({"LONGITUDE": [-19.9], "LATITUDE": [0.1]})
         result = classify_from_grid(obs, grid)
         assert result["label"].iloc[0] == 3
 
@@ -766,14 +766,14 @@ class TestLoadBiomes:
     def test_time_aware_composes_with_classify_from_grid(self, tmp_path):
         path = self._write_biomes_nc(tmp_path, with_time=True)
         grid = load_biomes(path, biome_var="biomes")
-        obs = pd.DataFrame({"LATITUDE": [0.1], "LONGITUDE": [-19.9], "TIME": [1]})
+        obs = pd.DataFrame({"LONGITUDE": [-19.9], "LATITUDE": [0.1], "TIME": [1]})
         result = classify_from_grid(obs, grid, time_col="TIME")
         assert result["label"].iloc[0] == 3
 
     # An unknown biome variable raises an error
     def test_raises_when_variable_not_found(self, tmp_path):
         import xarray as xr
-        ds = xr.Dataset({"foo": xr.DataArray([[1]], dims=("lat", "lon"), coords={"lat": [0.0], "lon": [0.0]})})
+        ds = xr.Dataset({"foo": xr.DataArray([[1]], dims=("lon", "lat"), coords={"lon": [0.0], "lat": [0.0]})})
         path = tmp_path / "bad.nc"
         ds.to_netcdf(path)
         with pytest.raises(ValueError, match="not found"):
@@ -784,51 +784,51 @@ class TestClassifyFromGrid:
     @staticmethod
     def _grid():
         return pd.DataFrame({
-            "LATITUDE":  [50.0, 55.0, 60.0],
             "LONGITUDE": [-30.0, -25.0, -20.0],
+            "LATITUDE":  [50.0, 55.0, 60.0],
             "label":     [1, 2, 3],
         })
 
     # Output is a DataFrame
     def test_returns_dataframe(self):
-        df = pd.DataFrame({"LATITUDE": [50.0], "LONGITUDE": [-30.0]})
+        df = pd.DataFrame({"LONGITUDE": [-30.0], "LATITUDE": [50.0]})
         result = classify_from_grid(df, self._grid())
         assert isinstance(result, pd.DataFrame)
 
     # A point exactly on a grid node gets that node's label
     def test_exact_match(self):
-        df = pd.DataFrame({"LATITUDE": [55.0], "LONGITUDE": [-25.0]})
+        df = pd.DataFrame({"LONGITUDE": [-25.0], "LATITUDE": [55.0]})
         result = classify_from_grid(df, self._grid())
         assert result["label"].iloc[0] == 2
 
     # A point between grid nodes gets the nearest one's label
     def test_nearest_neighbour(self):
-        df = pd.DataFrame({"LATITUDE": [51.0], "LONGITUDE": [-29.0]})
+        df = pd.DataFrame({"LONGITUDE": [-29.0], "LATITUDE": [51.0]})
         result = classify_from_grid(df, self._grid())
         assert result["label"].iloc[0] == 1
 
     # output_col lets the caller rename the added label column
     def test_custom_output_col(self):
-        df = pd.DataFrame({"LATITUDE": [50.0], "LONGITUDE": [-30.0]})
+        df = pd.DataFrame({"LONGITUDE": [-30.0], "LATITUDE": [50.0]})
         result = classify_from_grid(df, self._grid(), output_col="cluster")
         assert "cluster" in result.columns
         assert "label" not in result.columns
 
     # The input DataFrame is not modified in place
     def test_does_not_mutate_input(self):
-        df = pd.DataFrame({"LATITUDE": [50.0], "LONGITUDE": [-30.0]})
+        df = pd.DataFrame({"LONGITUDE": [-30.0], "LATITUDE": [50.0]})
         classify_from_grid(df, self._grid())
         assert "label" not in df.columns
 
     # Row count is unchanged by classification
     def test_length_preserved(self):
-        df = pd.DataFrame({"LATITUDE": [50.0, 55.0, 60.0], "LONGITUDE": [-30.0, -25.0, -20.0]})
+        df = pd.DataFrame({"LONGITUDE": [-30.0, -25.0, -20.0], "LATITUDE": [50.0, 55.0, 60.0]})
         result = classify_from_grid(df, self._grid())
         assert len(result) == 3
 
     # Output index matches the input DataFrame's index
     def test_index_preserved(self):
-        df = pd.DataFrame({"LATITUDE": [50.0, 55.0], "LONGITUDE": [-30.0, -25.0]},
+        df = pd.DataFrame({"LONGITUDE": [-30.0, -25.0], "LATITUDE": [50.0, 55.0]},
                           index=[10, 20])
         result = classify_from_grid(df, self._grid())
         assert list(result.index) == [10, 20]
@@ -837,60 +837,60 @@ class TestClassifyFromGrid:
     def _time_grid():
         # Temporal grid
         return pd.DataFrame({
-            "LATITUDE":  [50.0, 55.0, 60.0, 50.0, 55.0, 60.0],
             "LONGITUDE": [-30.0, -25.0, -20.0, -30.0, -25.0, -20.0],
+            "LATITUDE":  [50.0, 55.0, 60.0, 50.0, 55.0, 60.0],
             "YEAR":      [2000, 2000, 2000, 2010, 2010, 2010],
             "label":     [1, 2, 3, 10, 20, 30],
         })
 
     # time_col restricts the spatial lookup to the observation's own year
     def test_time_aware_matches_own_year(self):
-        df = pd.DataFrame({"LATITUDE": [50.0], "LONGITUDE": [-30.0], "YEAR": [2000]})
+        df = pd.DataFrame({"LONGITUDE": [-30.0], "LATITUDE": [50.0], "YEAR": [2000]})
         result = classify_from_grid(df, self._time_grid(), time_col="YEAR")
         assert result["label"].iloc[0] == 1
 
     # A different year matches a different grid slice, same location
     def test_time_aware_matches_different_year(self):
-        df = pd.DataFrame({"LATITUDE": [50.0], "LONGITUDE": [-30.0], "YEAR": [2010]})
+        df = pd.DataFrame({"LONGITUDE": [-30.0], "LATITUDE": [50.0], "YEAR": [2010]})
         result = classify_from_grid(df, self._time_grid(), time_col="YEAR")
         assert result["label"].iloc[0] == 10
 
     # An observation outside the grid's time range snaps to the nearest available year
     def test_time_aware_snaps_to_nearest_year(self):
-        df = pd.DataFrame({"LATITUDE": [50.0], "LONGITUDE": [-30.0], "YEAR": [2023]})
+        df = pd.DataFrame({"LONGITUDE": [-30.0], "LATITUDE": [50.0], "YEAR": [2023]})
         result = classify_from_grid(df, self._time_grid(), time_col="YEAR")
         assert result["label"].iloc[0] == 10
 
     # grid_time_col lets the grid use a different time column name than the observations
     def test_time_aware_custom_grid_time_col(self):
         grid = self._time_grid().rename(columns={"YEAR": "grid_year"})
-        df = pd.DataFrame({"LATITUDE": [50.0], "LONGITUDE": [-30.0], "YEAR": [2000]})
+        df = pd.DataFrame({"LONGITUDE": [-30.0], "LATITUDE": [50.0], "YEAR": [2000]})
         result = classify_from_grid(df, grid, time_col="YEAR", grid_time_col="grid_year")
         assert result["label"].iloc[0] == 1
 
     # Observations from different years in one call each get their own year's label
     def test_time_aware_mixed_years_in_one_call(self):
-        df = pd.DataFrame({"LATITUDE": [50.0, 55.0], "LONGITUDE": [-30.0, -25.0], "YEAR": [2000, 2010]})
+        df = pd.DataFrame({"LONGITUDE": [-30.0, -25.0], "LATITUDE": [50.0, 55.0], "YEAR": [2000, 2010]})
         result = classify_from_grid(df, self._time_grid(), time_col="YEAR")
         assert list(result["label"]) == [1, 20]
 
     # Nearest neighbour is found across the antimeridian when the grid has a gap
     def test_dateline_neighbour(self):
-        grid = pd.DataFrame({"LATITUDE": [0.0, 0.0], "LONGITUDE": [170.0, -179.5], "label": [1, 2]})
-        df = pd.DataFrame({"LATITUDE": [0.0], "LONGITUDE": [179.9]})
+        grid = pd.DataFrame({"LONGITUDE": [170.0, -179.5], "LATITUDE": [0.0, 0.0], "label": [1, 2]})
+        df = pd.DataFrame({"LONGITUDE": [179.9], "LATITUDE": [0.0]})
         assert classify_from_grid(df, grid)["label"].iloc[0] == 2
 
 
 class TestColumnCasing:
     # Column arguments in another casing give the same result
     def test_along_track_distance_lower_case_arguments(self):
-        df = pd.DataFrame({"LATITUDE": [0.0, 0.0, 0.0], "LONGITUDE": [0.0, 1.0, 2.0]})
+        df = pd.DataFrame({"LONGITUDE": [0.0, 1.0, 2.0], "LATITUDE": [0.0, 0.0, 0.0]})
         expected = along_track_distance(df)
-        result = along_track_distance(df, lat_col="latitude", lon_col="longitude")
+        result = along_track_distance(df, lon_col="longitude", lat_col="latitude")
         pd.testing.assert_series_equal(result, expected)
 
     # A missing region name column is a KeyError that lists the available columns
     def test_unknown_column_raises_key_error(self):
-        df = pd.DataFrame({"LATITUDE": [0.0], "LONGITUDE": [0.0]})
+        df = pd.DataFrame({"LONGITUDE": [0.0], "LATITUDE": [0.0]})
         with pytest.raises(KeyError, match="Available columns"):
             along_track_distance(df, lat_col="lat")

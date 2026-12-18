@@ -4,12 +4,12 @@ Jenniges et al. (2025), doi:10.5281/zenodo.15827777
 Steps:
   1. Select North Atlantic (0-70 °N, 77 °W - 30 °E, 0-5000 m) x 6 parameters
   2. QC filter: PQF1 > 0, PQF2 > 2
-  3. Average T/S over identical (lat, lon, depth, time)
+  3. Average T/S over identical (lon, lat, depth, time)
   4.-5. Convert O2/NO3/SiO4/PO4 to µmol/kg (Korablev et al. 2021; Benson &
         Krause 1984) - handled by load_comfort(convert_units=True), which
         joins co-located salinity/temperature in SQL (averaged per station
         and depth level)
-  6. Average O2/NO3/SiO4/PO4 over identical (lat, lon, depth, time)
+  6. Average O2/NO3/SiO4/PO4 over identical (lon, lat, depth, time)
         - steps 3, 6 are handled by
           comfort.gridding.average_duplicates_by_location
   7. Convert in-situ temperature to potential temperature (gsw) via
@@ -64,8 +64,8 @@ log = logging.getLogger(__name__)
 # --- Constants from the paper ---
 PARAMETERS = ["TEMPERATURE", "SALINITY", "OXYGEN", "NITRATE", "SILICATE", "PHOSPHATE"]
 
-LAT_MIN, LAT_MAX = 0, 70
 LON_MIN, LON_MAX = -77, 30
+LAT_MIN, LAT_MAX = 0, 70
 DEPTH_MIN, DEPTH_MAX = 0, 5000
 
 DEPTH_INTERVALS = np.array([
@@ -114,10 +114,13 @@ def main(output_dir=DEFAULT_OUT_DIR):
         log.info("  Total after QC + region: %d", total_qc)
 
         # ------------------------------------------------------------------ #
-        # Steps 3, 6: Average duplicate (lat, lon, depth, time) records      #
+        # Steps 3, 6: Average duplicate (lon, lat, depth, time) records      #
         # ------------------------------------------------------------------ #
         log.info("Steps 3, 6: Averaging duplicate locations...")
-        averaged = average_duplicates_by_location(raw)
+        # Latitude first (on purpose): The row order enters the floating-point sums of the gridding,
+        # keep it as it was for the published numbers
+        averaged = average_duplicates_by_location(
+            raw, loc_cols=["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"])
         for param in PARAMETERS:
             log.info("  %-15s %10d -> %10d", param, len(raw[param]), len(averaged[param]))
         total_final = sum(len(df) for df in averaged.values())
@@ -145,6 +148,10 @@ def main(output_dir=DEFAULT_OUT_DIR):
         # Map parameters to grid and drop land cells without measurements
         param_cols = [f"P_{p}" for p in PARAMETERS]
         df_wide = grid.map_dataframes(averaged, dropping_land_cells=True)
+        # Latitude first (on purpose), so that ties between equally distant
+        # neighbours in the KNN imputation are resolved the same way and the values
+        # stay the same as for the published numbers
+        df_wide = df_wide.sort_values(["LEV_M", "LATITUDE", "LONGITUDE"], ignore_index=True)
         for param, col in zip(PARAMETERS, param_cols):
             log.info("  %-15s %6d cells with data", param, df_wide[col].notna().sum())
 
@@ -179,7 +186,8 @@ def main(output_dir=DEFAULT_OUT_DIR):
             columns=lambda c: c.removesuffix("_SCALED")
         )
 
-        # MinMax scaling of lat/lon/depth (scaled to fixed domains)
+        # MinMax scaling of lat/lon/depth (scaled to fixed domains). Latitude first (on purpose):
+        # The column order can change which of two equally distant neighbours KNN picks
         features["LATITUDE"] = (df_wide["LATITUDE"] - LAT_MIN) / (LAT_MAX - LAT_MIN)
         features["LONGITUDE"] = (df_wide["LONGITUDE"] - LON_MIN) / (LON_MAX - LON_MIN)
         features["LEV_M"] = (df_wide["LEV_M"] - DEPTH_MIN) / (DEPTH_MAX - DEPTH_MIN)
@@ -196,7 +204,7 @@ def main(output_dir=DEFAULT_OUT_DIR):
         pct_imputed = df_wide[param_cols].isna().mean(axis=1) * 100
 
         # Inverse-transform parameters back to original units
-        df_result = df_wide[["LATITUDE", "LONGITUDE", "LEV_M"]].copy()
+        df_result = df_wide[["LONGITUDE", "LATITUDE", "LEV_M"]].copy()
         for col in param_cols:
             df_result[col] = scaler.scalers[col].inverse_transform(imputed[[col]])[:, 0]
         df_result["pct_imputed"] = pct_imputed.values
@@ -212,7 +220,7 @@ def main(output_dir=DEFAULT_OUT_DIR):
         # Output                                                             #
         # ------------------------------------------------------------------ #
         print("\n--- Preprocessed grid (first 10 rows) ---")
-        display_cols = ["LATITUDE", "LONGITUDE", "LEV_M"] + param_cols + ["pct_imputed"]
+        display_cols = ["LONGITUDE", "LATITUDE", "LEV_M"] + param_cols + ["pct_imputed"]
         print(df_result[display_cols].head(10).to_string(index=False))
 
         out_path = Path(output_dir) / "reproduced_jenniges2025.csv"

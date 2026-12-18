@@ -404,7 +404,7 @@ class TestConvertToPotentialTemperature:
     """Operates on the per-parameter dict shape, one row per location."""
 
     def _loc(self, **overrides):
-        base = {"LATITUDE": 10.0, "LONGITUDE": 20.0, "LEV_M": 1000.0,
+        base = {"LONGITUDE": 20.0, "LATITUDE": 10.0, "LEV_M": 1000.0,
                 "LEV_DBAR": 1009.0, "DATEANDTIME": "2000-01-15"}
         base.update(overrides)
         return base
@@ -425,7 +425,7 @@ class TestConvertToPotentialTemperature:
             "SALINITY": pd.DataFrame([{**self._loc(), "SALINITY": 35.0}]),
         }
         converted = convert_to_potential_temperature(averaged)["TEMPERATURE"]
-        assert list(converted.columns) == ["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME", "TEMPERATURE"]
+        assert list(converted.columns) == ["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME", "TEMPERATURE"]
 
     # Parameters other than TEMPERATURE pass through unchanged
     def test_leaves_other_parameters_untouched(self):

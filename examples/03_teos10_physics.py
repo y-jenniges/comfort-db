@@ -47,7 +47,7 @@ if __name__ == "__main__":
     # Average duplicates and merge T + S on (station, profile, depth)
     join_key = ["ID", "PROFILE_NUMBER", "LEV_M"]
     df_t = dfs["TEMPERATURE"].groupby(join_key, as_index=False).agg(
-        {"TEMPERATURE": "mean", "LEV_DBAR": "mean", "LATITUDE": "first", "LONGITUDE": "first"})
+        {"TEMPERATURE": "mean", "LEV_DBAR": "mean", "LONGITUDE": "first", "LATITUDE": "first"})
     df_s = dfs["SALINITY"].groupby(join_key, as_index=False).agg(
         {"SALINITY": "mean"})
     df = df_t.merge(df_s, on=join_key)

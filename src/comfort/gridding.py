@@ -6,6 +6,7 @@ from __future__ import annotations
 
 __all__ = [
     "Grid",
+    "GridAccumulator",
     "average_duplicates_by_location",
     "get_missing_value_info",
     "seasonal_mean",
@@ -57,7 +58,7 @@ def _cut_cells(values: pd.Series, edges: np.ndarray, labels: np.ndarray) -> pd.S
 
 class Grid:
     """A grid based on a bathymetry file, with or without a time axis.
-    Lat/lon cells are labelled by their centre, time steps by the start of their bin.
+    Lon/lat cells are labelled by their centre, time steps by the start of their bin.
 
     The depth axis (``LEV_M``) is defined in one of three ways:
 
@@ -225,7 +226,10 @@ class Grid:
 
     def _open_bathymetry(self, bathymetry_grid_path: str, lon_variable: str,
                          lat_variable: str, depth_variable: str):
-        """Open, normalise and load a bathymetry NetCDF file into memory, then close it."""
+        """Open a bathymetry NetCDF file, load the points nearest to the cell centres and close it.
+
+        Only those points are used (see :meth:`_water_mask`), so that a large file does not have to fit into memory.
+        """
         xr = import_optional("xarray", "grid", "gridding")
 
         # Check if filepath is valid
@@ -235,7 +239,17 @@ class Grid:
         # Load bathymetry dataset
         with xr.open_dataset(bathymetry_grid_path) as ds:
             ds = ds.rename({lon_variable: "LONGITUDE", lat_variable: "LATITUDE", depth_variable: "LEV_M"})
-            ds["LEV_M"] = ds["LEV_M"] * -1  # Positive z points downward (COMFORT convention)
+
+            # Reduce to the points nearest to the cell centres
+            for dim, lo, hi, step in (("LONGITUDE", self.lon_min, self.lon_max, self.dlon),
+                                      ("LATITUDE", self.lat_min, self.lat_max, self.dlat)):
+                nearest = ds.indexes[dim].get_indexer(_axis_cells(lo, hi, step)[1], method="nearest")
+                ds = ds.isel({dim: np.unique(nearest)})
+
+            # Positive z points downward (COMFORT convention)
+            ds["LEV_M"] = ds["LEV_M"] * -1
+
+            # Read relevant data points
             ds.load()
         return ds
 
@@ -331,7 +345,7 @@ class Grid:
         z_at_grid = ds.LEV_M.sel(LONGITUDE=lon, LATITUDE=lat, method="nearest")
         z_at_grid.coords["LONGITUDE"] = lon
         z_at_grid.coords["LATITUDE"] = lat
-        return (z <= z_at_grid).rename("water")
+        return (z <= z_at_grid).transpose("LEV_M", "LONGITUDE", "LATITUDE").rename("water")
 
     def _map_lon_lat_depth(self, df: pd.DataFrame) -> pd.DataFrame:
         """Bin LONGITUDE, LATITUDE and LEV_M columns in df to the labels of the grid cells."""
@@ -373,7 +387,7 @@ class Grid:
         Works on data already in memory (e.g. after ``load_comfort``).
 
         Args:
-            df: Must contain LATITUDE, LONGITUDE, LEV_M.
+            df: Must contain LONGITUDE, LATITUDE, LEV_M.
             value_col: Column to aggregate. Required if *agg* is given;
                 omit both to get back every row of *df* with its coordinates
                 snapped to the grid (e.g. to run a custom aggregation like
@@ -389,18 +403,18 @@ class Grid:
         # Resolve column names (insensitive to casing)
         value_col = find_col(df, value_col)
 
-        # Snap LATITUDE/LONGITUDE/LEV_M onto this grid's cell centres
+        # Snap LONGITUDE/LATITUDE/LEV_M onto this grid's cell centres
         df = self._map_lon_lat_depth(df.copy())
 
         # Drop rows outside the grid's extent
-        df = df.dropna(subset=["LATITUDE", "LONGITUDE", "LEV_M"])
-        df = df.astype({"LATITUDE": float, "LONGITUDE": float, "LEV_M": float})
+        df = df.dropna(subset=["LONGITUDE", "LATITUDE", "LEV_M"])
+        df = df.astype({"LONGITUDE": float, "LATITUDE": float, "LEV_M": float})
         if agg is None:
             # No aggregation requested, return every row with snapped coordinates
             return df
 
         # Group rows that snapped onto the same cell and aggregate value_col
-        grouped = df.groupby(["LATITUDE", "LONGITUDE", "LEV_M"], as_index=False).agg({value_col: agg})
+        grouped = df.groupby(["LONGITUDE", "LATITUDE", "LEV_M"], as_index=False).agg({value_col: agg})
         grouped = self._flatten_bin_agg(grouped, value_col, agg)
         grouped[value_col] = grouped[value_col].astype(float)
         return grouped
@@ -417,7 +431,7 @@ class Grid:
 
         Args:
             dfs: Parameter name -> DataFrame,
-                Each DataFrame must contain LATITUDE, LONGITUDE, LEV_M
+                Each DataFrame must contain LONGITUDE, LATITUDE, LEV_M
                 (+ DATEANDTIME for a grid with time axis) and a value column named
                 after its parameter key. Insensitive to casing and ``P_`` prefix.
             agg: Aggregation passed to ``self.bin(df, value_col, agg=agg)`` for
@@ -442,7 +456,7 @@ class Grid:
 
         # Start from the full grid template
         df_wide = self.grid.copy()
-        merge_cols = [c for c in ("LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME")
+        merge_cols = [c for c in ("LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME")
                       if c in df_wide.columns]
 
         # Successively merge each binned parameter onto the grid
@@ -503,8 +517,8 @@ class Grid:
     def _map_time(self, df: pd.DataFrame) -> pd.DataFrame:
         """Bin the DATEANDTIME column, according to self.mode."""
         if self.mode in ("Y", "YM", "YD"):
-            # Bins from all nodes (also deselected ones), the last edge just after time_max so that it is included
-            last_edge = pd.Timestamp(self.time_max) + pd.Timedelta(nanoseconds=1)
+            # Bins from all nodes (also deselected ones), the last edge one second after time_max so that it is included
+            last_edge = pd.Timestamp(self.time_max) + pd.Timedelta(seconds=1)
             time_bins = pd.DatetimeIndex(self._time_nodes()).append(pd.DatetimeIndex([last_edge]))
             df["DATEANDTIME"] = pd.cut(
                 parse_timestamps(df["DATEANDTIME"]),
@@ -544,11 +558,11 @@ class Grid:
     def bin_time(self, df: pd.DataFrame, value_col: str, agg: Aggregation = "mean") -> pd.DataFrame:
         """Bin DATEANDTIME in *df* onto this grid's time steps and aggregate *value_col*.
 
-        LATITUDE/LONGITUDE/LEV_M must already be snapped to grid cell centres (e.g. by calling ``bin_space`` first).
+        LONGITUDE/LATITUDE/LEV_M must already be snapped to grid cell centres (e.g. by calling ``bin_space`` first).
         Rows are then grouped by cell + time bin together.
 
         Args:
-            df: Must contain LATITUDE, LONGITUDE, LEV_M, DATEANDTIME and *value_col*.
+            df: Must contain LONGITUDE, LATITUDE, LEV_M, DATEANDTIME and *value_col*.
             value_col: Column to aggregate.
             agg: Aggregation passed to ``DataFrame.agg``. A list gives one column per statistic: The first keeps
             the name of *value_col*, the others are named ``<value_col>_<statistic>``.
@@ -570,7 +584,7 @@ class Grid:
 
         # Group rows in the same cell and time bin and aggregate value_col
         grouped = df.groupby(
-            ["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"], as_index=False,
+            ["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"], as_index=False,
         ).agg({value_col: agg})
         grouped = self._flatten_bin_agg(grouped, value_col, agg)
         grouped[value_col] = grouped[value_col].astype(float)
@@ -582,7 +596,7 @@ class Grid:
         *value_col* per cell. Usable for data already in memory (e.g. after ``load_comfort``).
 
         Args:
-            df: Must contain LATITUDE, LONGITUDE, LEV_M, *value_col* (+ DATEANDTIME for a grid with time axis).
+            df: Must contain LONGITUDE, LATITUDE, LEV_M, *value_col* (+ DATEANDTIME for a grid with time axis).
             value_col: Column to aggregate.
             agg: Aggregation passed to ``DataFrame.agg``. The special
                 value ``"seasonal_mean"`` (grid with time axis only) runs
@@ -622,7 +636,7 @@ class Grid:
         # Grid space (inside the time window), then compute the monthly-first annual mean per cell
         annual = seasonal_mean(
             self.bin_space(self._filter_time_window(df)), value_col=value_col,
-            group_cols=["LATITUDE", "LONGITUDE", "LEV_M"],
+            group_cols=["LONGITUDE", "LATITUDE", "LEV_M"],
         )
 
         # Convert YEAR returned by seasonal_mean into a time stamp
@@ -630,6 +644,165 @@ class Grid:
         annual = annual.drop(columns=["YEAR"])
         annual = annual[pd.to_datetime(annual["DATEANDTIME"]) < pd.Timestamp(self.time_max)]  # Drop years that start at or after time_max
         return self.bin_time(annual, value_col, agg="mean")
+
+
+class GridAccumulator:
+    """Map data to grid chunk-wise (:meth:`Grid.map_dataframes` maps all data at once).
+
+    :meth:`add` keeps the sum and number of values per cell, year and month. :meth:`to_grid`
+    turns these into one mean per cell and time step.
+
+    Supported (use :meth:`Grid.map_dataframes` for other cases):
+
+    - ``agg``: ``'mean'`` and ``'seasonal_mean'``
+    - Time axis: ``mode="Y"`` with any ``dtime`` and ``selection``, over whole years
+      (not ``'M'``, ``'D'``, ``'YM'``, ``'YD'``, ``'MD'`` or grids without time)
+    - Longitude, latitude and depth: Any resolution. The grid passed to :meth:`to_grid` must have the same cells as ``cells``
+
+    Example::
+
+        cells = Grid(z_edges=edges)                      # spatial grid, defines the cells
+        acc = GridAccumulator(cells)
+        for raw in iter_comfort(conn, parameters):
+            acc.add(raw)
+        df_wide = acc.to_grid(Grid(z_edges=edges, time_min=..., time_max=..., mode="Y", dtime=20))
+    """
+
+    _CELL = ["LONGITUDE", "LATITUDE", "LEV_M"]
+    _KEYS = _CELL + ["YEAR", "MONTH"]
+
+    def __init__(self, cells: Grid):
+        """
+        Args:
+            cells: Grid with the longitude, latitude and depth cells to bin into. Time axis is ignored.
+        """
+        self.cells = cells
+        self._parts: dict[str, list[pd.DataFrame]] = {}
+
+    def add(self, dfs: dict[str, pd.DataFrame]) -> None:
+        """Add one chunk.
+
+        Args:
+            dfs: Parameter name -> DataFrame with LONGITUDE, LATITUDE, LEV_M, DATEANDTIME and a value
+                column named after the parameter key, as for :meth:`Grid.map_dataframes`.
+        """
+        # Iterate over parameters
+        for parameter, df in dfs.items():
+            col = param_table_name(parameter)
+            parts = self._parts.setdefault(col, [])  # list of sum/count tables per parameter
+
+            # Skip empty dfs
+            if df.empty:
+                continue
+
+            # Assign grid cells to data rows and group by cell, year and month
+            df = df.rename(columns={resolve_param_columns(df, parameter)[0]: col})  # ensure consistent naming (P_*)
+            df = self.cells.bin_space(df)  # replace position and depth with its grid cell, drop rows outside grid
+            dates = parse_timestamps(df[find_col(df, "DATEANDTIME")])  # get dates
+            df = df.assign(YEAR=dates.dt.year, MONTH=dates.dt.month)  # month and year as separate columns
+            # Group rows with same cell, year and month
+            parts.append(df.groupby(self._KEYS, as_index=False).agg(SUM=(col, "sum"), N=(col, "count")))
+
+            # Merge sum/count tables when the new tables have more rows than the first (to save memory without merging after every chunk)
+            if sum(len(part) for part in parts[1:]) > len(parts[0]):
+                self._combine(col)
+
+    def _combine(self, col: str) -> None:
+        """Merge the tables of a parameter into one, adding up sums and counts of the same cell and month."""
+        # Merge only if there is more than one table
+        if len(self._parts[col]) > 1:
+            # Stack tables into one df
+            merged = pd.concat(self._parts[col], ignore_index=True)
+
+            # Adding sums and counts of the same cells, years and months
+            self._parts[col] = [merged.groupby(self._KEYS, as_index=False)[["SUM", "N"]].sum()]
+
+    def year_range(self) -> tuple[int, int]:
+        """Return the first and last year of the data added so far (rows inside the cells).
+
+        Raises:
+            ValueError: If no data was added.
+        """
+        years = [part["YEAR"] for parts in self._parts.values() for part in parts if not part.empty]
+        if not years:
+            raise ValueError("GridAccumulator: No data added")
+        return int(min(y.min() for y in years)), int(max(y.max() for y in years))
+
+    def to_grid(self, grid: Grid, agg: str = "mean", dropping_land_cells: bool = True) -> pd.DataFrame:
+        """Aggregate the accumulated data onto a grid with time axis.
+
+        Args:
+            grid: Grid with time axis and the same spatial cells as ``cells``. It must have ``mode="Y"``,
+                start on 1 January and end on 31 December.
+            agg: ``'seasonal_mean'`` (monthly means, then annual means, then the mean over the years of a
+                time step) or ``'mean'`` (mean over all values of a time step).
+            dropping_land_cells: As in :meth:`Grid.map_dataframes`.
+        Returns:
+            pandas.DataFrame: Data mapped to the grid, as :meth:`Grid.map_dataframes`.
+        Raises:
+            ValueError: If *agg* or *grid* does not meet the requirements above.
+        """
+        # Check if aggregation is supported
+        if agg not in ("seasonal_mean", "mean"):
+            raise ValueError(f"GridAccumulator supports 'seasonal_mean' and 'mean', not {agg!r}")
+
+        # The day of a value is no longer known, so the time range must consist of whole years
+        if not grid.has_time or grid.mode != "Y":
+            raise ValueError("to_grid requires a grid with mode='Y'")
+
+        start, end = pd.Timestamp(grid.time_min), pd.Timestamp(grid.time_max)
+        after_end = end + pd.Timedelta(seconds=1)
+        if (start != pd.Timestamp(year=start.year, month=1, day=1)
+                or after_end != pd.Timestamp(year=after_end.year, month=1, day=1)):
+            raise ValueError("to_grid requires time_min on 1 January and time_max on 31 December 23:59:59")
+
+        # Cells used by add() and the grid cells must be the same
+        for axis in self._CELL:
+            if not np.array_equal(np.unique(grid.grid[axis]), np.unique(self.cells.grid[axis])):
+                raise ValueError(f"to_grid: {axis} cells differ from the accumulator's cells")
+
+        # One table per parameter with the monthly means (sum / count)
+        dfs = {}
+        for col, parts in self._parts.items():  # iterate over parameters and tables
+            if not parts:
+                # No data for this parameter: An empty table gives an empty column
+                dfs[col] = pd.DataFrame(columns=self._KEYS + ["SUM", "N", col], dtype=float)
+                continue
+
+            # Combine all sum/count tables
+            self._combine(col)  # -> one row per cell and month
+            monthly = self._parts[col][0]  # all data is now combined and lives in the first table in the _parts list
+            monthly = monthly[monthly["YEAR"].between(start.year, end.year)]  # drop years outside grid's time range
+            dfs[col] = monthly.assign(**{col: monthly["SUM"] / monthly["N"].where(monthly["N"] > 0)})  # monthly mean
+
+        # Turn per-parameter monthly table into one value per cell and time step
+        def bin_fn(monthly, col):
+            if monthly.empty:
+                # Empty table returns empty result
+                return monthly[self._CELL + [col]].assign(DATEANDTIME="").astype({"DATEANDTIME": str})
+
+            # Aggregate values (one row per cell and year)
+            keys = self._CELL + ["YEAR"]
+            if agg == "seasonal_mean":
+                annual = monthly.groupby(keys, as_index=False)[col].mean()
+            else:
+                annual = monthly.groupby(keys, as_index=False)[["SUM", "N"]].sum()
+
+            # Convert time format
+            annual["DATEANDTIME"] = annual["YEAR"].astype(int).astype(str) + "-01-01 00:00:00"
+
+            if agg == "seasonal_mean":
+                # Average annual values within each time step
+                return grid.bin_time(annual.drop(columns="YEAR"), col, agg="mean")
+
+            # Mean aggregation (add up sums and counts, then divide)
+            annual = grid._map_time(annual)  # replace each date with start of its time step
+            annual = annual[annual["DATEANDTIME"].isin(grid.time_array)]  # drop time steps which are not in selection
+            binned = annual.groupby(self._CELL + ["DATEANDTIME"], as_index=False)[["SUM", "N"]].sum()  # add up sums and counts
+            binned[col] = binned["SUM"] / binned["N"].where(binned["N"] > 0)  # divide by counts to compute mean
+            return binned[self._CELL + ["DATEANDTIME", col]].astype({"DATEANDTIME": str})
+
+        return grid.map_dataframes(dfs, bin_fn=bin_fn, dropping_land_cells=dropping_land_cells)
 
 
 def average_duplicates_by_location(
@@ -640,7 +813,7 @@ def average_duplicates_by_location(
 ) -> dict[str, pd.DataFrame]:
     """Average duplicate location records since a COMFORT station
     can carry more than one measurement of the same parameter
-    at an identical (lat, lon, depth, time).
+    at an identical (lon, lat, depth, time).
 
     Locations are matched by exact equality of the *loc_cols* values (no tolerance, time is matched to the second).
 
@@ -650,7 +823,7 @@ def average_duplicates_by_location(
             (simple mean). Defaults to all keys in *raw* other than *temperature_col*.
         temperature_col: Column for temperature. Default ``"TEMPERATURE"``.
         loc_cols: Columns identifying a unique location. Default
-            ``["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"]``.
+            ``["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"]``.
     Returns:
         dict[str, pandas.DataFrame]: One DataFrame per parameter (plus
             ``LEV_DBAR`` for *temperature_col*, kept for downstream pressure
@@ -658,7 +831,7 @@ def average_duplicates_by_location(
     """
     # Defaults: The location columns and every parameter, except temperature
     if loc_cols is None:
-        loc_cols = ["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"]
+        loc_cols = ["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"]
     if other_params is None:
         other_params = [p for p in raw if p != temperature_col]
 
@@ -695,7 +868,7 @@ def seasonal_mean(
         value_col: Column containing measured values.
         date_col: Column containing datetime values.
         group_cols: Columns that identify spatial cells. Defaults to
-            ``["LATITUDE", "LONGITUDE", "LEV_M"]``.
+            ``["LONGITUDE", "LATITUDE", "LEV_M"]``.
 
     Returns:
         pd.DataFrame with columns ``group_cols + ["YEAR", value_col]``,
@@ -706,7 +879,7 @@ def seasonal_mean(
     date_col = find_col(df, date_col)
 
     if group_cols is None:
-        group_cols = ["LATITUDE", "LONGITUDE", "LEV_M"]
+        group_cols = ["LONGITUDE", "LATITUDE", "LEV_M"]
 
     # Extract year and month data
     temp = df.copy()
@@ -730,7 +903,7 @@ def seasonal_mean(
 def _drop_land_cells(df_wide: pd.DataFrame) -> pd.DataFrame:
     """Remove grid cells that are on land (water=False) and never have a parameter value.
 
-    A (LATITUDE, LONGITUDE, LEV_M) cell is dropped only if it is on land AND all
+    A (LONGITUDE, LATITUDE, LEV_M) cell is dropped only if it is on land AND all
     P_* columns are NaN for every time step. This keeps the grid identical across
     time steps at a given depth: a cell that has data in at least one time step
     is kept in all time steps.
@@ -749,7 +922,7 @@ def _drop_land_cells(df_wide: pd.DataFrame) -> pd.DataFrame:
 
     # A cell ever has data if any parameter is non-NaN in any time step
     has_data = temp[param_tables].notna().any(axis=1)
-    group_cols = ["LATITUDE", "LONGITUDE", "LEV_M"]
+    group_cols = ["LONGITUDE", "LATITUDE", "LEV_M"]
     ever_has_data = has_data.groupby([temp[c] for c in group_cols]).transform("any")
 
     # Drop cells that are on land and never have data, at any depth or time

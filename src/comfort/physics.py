@@ -390,7 +390,7 @@ def convert_to_potential_temperature(
         temperature_col: Key for temperature. Default ``"TEMPERATURE"``.
         salinity_col: Key for salinity. Default ``"SALINITY"``.
         loc_cols: Columns identifying a unique location. Default
-            ``["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"]``.
+            ``["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"]``.
     Returns:
         dict[str, pandas.DataFrame]: Copy of *averaged* with *temperature_col*
             replaced by a DataFrame of *loc_cols* and potential temperature
@@ -400,7 +400,7 @@ def convert_to_potential_temperature(
     """
     # Define location columns
     if loc_cols is None:
-        loc_cols = ["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"]
+        loc_cols = ["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"]
 
     # Check if temperature and salinity DataFrames are passed
     if temperature_col not in averaged or salinity_col not in averaged:

@@ -162,14 +162,14 @@ def plot_section(
 
     Accepts either a *df* or a database *conn* along with a *parameter* name.
 
-    The horizontal axis defaults to whichever of latitude or longitude spans
+    The horizontal axis defaults to whichever of longitude or latitude spans
     a larger range or can be set explicitly via *along_col*. For an arbitrary
     cruise track, precompute cumulative along-track distance with
     :func:`~comfort.geo.along_track_distance` and pass its column name as
     *along_col*.
 
     Args:
-        df: Parameter DataFrame with latitude/longitude columns.
+        df: Parameter DataFrame with longitude/latitude columns.
         value_col: Column with measured values.
         depth_col: Column with depth in metres.
         along_col: Column to use as horizontal axis. Auto-selected from
@@ -214,10 +214,10 @@ def plot_section(
 
     # Auto-select the coordinate axis with the larger spatial range
     if along_col is None:
-        if lat_col in df.columns and lon_col in df.columns:
-            lat_span = df[lat_col].max() - df[lat_col].min()
+        if lon_col in df.columns and lat_col in df.columns:
             lon_span = df[lon_col].max() - df[lon_col].min()
-            along_col = lat_col if lat_span >= lon_span else lon_col
+            lat_span = df[lat_col].max() - df[lat_col].min()
+            along_col = lon_col if lon_span > lat_span else lat_col
         elif lat_col in df.columns:
             along_col = lat_col
         elif lon_col in df.columns:
