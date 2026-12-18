@@ -333,14 +333,14 @@ def load_biomes(path: str | Path | None = None, *, biome_var: str) -> pd.DataFra
         da = ds[biome_var]
 
         # Extract time dimension
-        extra_dims = [d for d in da.dims if d not in ("lat", "lon")]
+        extra_dims = [d for d in da.dims if d not in ("lon", "lat")]
         time_dim = extra_dims[0] if extra_dims else None
 
         # Read the data into a DataFrame
         df = da.to_dataframe(name="label").reset_index()
 
     # Formatting
-    df = df.rename(columns={"lat": "LATITUDE", "lon": "LONGITUDE"})  # rename to library convention
+    df = df.rename(columns={"lon": "LONGITUDE", "lat": "LATITUDE"})  # rename to library convention
     df = df.dropna(subset=["label"])  # drop land/no-biome cells
     out_cols = ["LONGITUDE", "LATITUDE", "label"]
     if time_dim is not None:
@@ -540,7 +540,7 @@ def _check_lonlat(named_regions):
         if poly.is_empty:
             continue
 
-        # Get lat/lon bounds
+        # Get lon/lat bounds
         lon_min, lat_min, lon_max, lat_max = poly.bounds
 
         # Check if bounds are valid
@@ -642,7 +642,7 @@ def load_jenniges_provinces(path: str | Path | None = None, depth: float | None 
 
     # Load Jenniges regions
     df = pd.read_csv(path)
-    for col in ("LATITUDE", "LONGITUDE", "label"):
+    for col in ("LONGITUDE", "LATITUDE", "label"):
         if col not in df.columns:
             raise ValueError(f"Expected column {col!r} not found in {path.name}")
     if depth is not None and "LEV_M" in df.columns:

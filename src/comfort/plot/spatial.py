@@ -43,7 +43,7 @@ def plot_spatial_distribution(
     database *conn* along with a *parameter* name.
 
     Args:
-        df: DataFrame with latitude and longitude columns.
+        df: DataFrame with longitude and latitude columns.
         lon_col: Longitude column name.
         lat_col: Latitude column name.
         resolution: Bin size in degrees.
@@ -70,12 +70,12 @@ def plot_spatial_distribution(
     lon_col = find_col(df, lon_col)
     lat_col = find_col(df, lat_col)
 
-    # Bin observations into a 2D lat/lon grid
+    # Bin observations into a 2D lon/lat grid
     lonbins = np.arange(-180, 180, resolution)
     latbins = np.arange(-90, 90, resolution)
     hist = stats.binned_statistic_2d(
-        df[lat_col], df[lon_col], None,
-        bins=[latbins, lonbins], statistic="count",
+        df[lon_col], df[lat_col], None,
+        bins=[lonbins, latbins], statistic="count",
     )
 
     # Mask empty bins so they appear transparent on the map
@@ -86,7 +86,7 @@ def plot_spatial_distribution(
     ax.add_feature(cfeature.LAND, facecolor="grey")
     ax.gridlines(draw_labels=True)
     image = ax.pcolormesh(
-        lonbins, latbins, hist.statistic,
+        lonbins, latbins, hist.statistic.T,  # pcolormesh wants rows along y
         cmap=plt.colormaps[cmap].resampled(64), shading="flat",
         transform=ccrs.PlateCarree(),
     )
@@ -153,7 +153,7 @@ def plot_parameter_map(
     Missing cells are rendered as translucent black.
 
     Args:
-        df_wide: Wide table with ``LATITUDE``, ``LONGITUDE``, ``LEV_M`` and one column per parameter.
+        df_wide: Wide table with ``LONGITUDE``, ``LATITUDE``, ``LEV_M`` and one column per parameter.
             ``DATEANDTIME`` is optional: Without it (a grid without time axis) all rows form one time slice.
         parameters: Parameter column names to plot.
         depths: Depth levels to show (``None`` = all).
@@ -234,7 +234,7 @@ def plot_missing_value_info_map_over_depth(
     """Geographical map(s) of missingness averaged over depths.
 
     Args:
-        df_wide: Wide table with ``LATITUDE``, ``LONGITUDE``, ``LEV_M``,
+        df_wide: Wide table with ``LONGITUDE``, ``LATITUDE``, ``LEV_M``,
             ``DATEANDTIME`` and one column per parameter.
         parameters: Parameter column names to plot.
         times: Time values to show (``None`` = all).
@@ -259,15 +259,15 @@ def plot_missing_value_info_map_over_depth(
             norm = plt.Normalize(0, 100)
         else:
             # 0 to the largest count of depth levels with data
-            max_count = df_wide.groupby(["DATEANDTIME", "LATITUDE", "LONGITUDE"])[param].count().max()
+            max_count = df_wide.groupby(["DATEANDTIME", "LONGITUDE", "LATITUDE"])[param].count().max()
             norm = plt.Normalize(0, max(max_count, 1))
         for t in times:
             dft = df_wide[df_wide["DATEANDTIME"] == t]
 
-            # Count depth levels with data per lat/lon cell
+            # Count depth levels with data per lon/lat cell
             grouped = (
-                dft[["LATITUDE", "LONGITUDE", "LEV_M", param]]
-                .groupby(["LATITUDE", "LONGITUDE"]).agg("count").reset_index()
+                dft[["LONGITUDE", "LATITUDE", "LEV_M", param]]
+                .groupby(["LONGITUDE", "LATITUDE"]).agg("count").reset_index()
             )
 
             # Compute missingness
@@ -305,7 +305,7 @@ def plot_missing_value_info_map_joint(
     """Geographical map of missingness averaged across parameters, depths and times.
 
     Args:
-        df_wide: Wide table with ``LATITUDE``, ``LONGITUDE`` and one column
+        df_wide: Wide table with ``LONGITUDE``, ``LATITUDE`` and one column
             per parameter.
         parameters: Parameter column names to check jointly.
         ax: Axes to draw into. Must already use a cartopy projection when
@@ -321,7 +321,7 @@ def plot_missing_value_info_map_joint(
 
     # Compute missingness
     parameters = resolve_param_columns(df_wide, parameters)
-    spatial = df_wide.groupby(["LATITUDE", "LONGITUDE"])[parameters].apply(
+    spatial = df_wide.groupby(["LONGITUDE", "LATITUDE"])[parameters].apply(
         lambda g: g.isna().all(axis=1).mean() * 100,
     ).reset_index(name="pct_missing")
 

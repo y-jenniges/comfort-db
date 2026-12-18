@@ -289,7 +289,7 @@ def _scatter_tab(all_params: list[str]) -> dbc.Tab:
                 dbc.CardBody(dbc.RadioItems(
                     id="scatter-plot-type",
                     options=[
-                        {"label": "Map (lat/lon)", "value": "map"},
+                        {"label": "Map (lon/lat)", "value": "map"},
                         {"label": "Profile (depth)", "value": "profile"},
                         {"label": "Histogram", "value": "hist"},
                         {"label": "Time series", "value": "time"},
@@ -380,7 +380,7 @@ def _csv_tab() -> dbc.Tab:
                 dbc.CardBody(dbc.RadioItems(
                     id="csv-plot-type",
                     options=[
-                        {"label": "Map (lat/lon)", "value": "map"},
+                        {"label": "Map (lon/lat)", "value": "map"},
                         {"label": "Histogram", "value": "hist"},
                         {"label": "Missing values", "value": "missing"},
                     ],
@@ -615,12 +615,12 @@ def _scatter_callback(n_clicks, depth_range, year_range, plot_type, show_global,
 def _scatter_figure(df, param, plot_type, bounds, show_global=False, colour_by="VAL"):
     """Build a Plotly figure for the scatter tab."""
     # Crop map to the queried spatial extent with padding
-    lat_min = bounds.get("lat_min", -90)
-    lat_max = bounds.get("lat_max", 90)
     lon_min = bounds.get("lon_min", -180)
     lon_max = bounds.get("lon_max", 180)
-    lat_pad = (lat_max - lat_min) * 0.05
+    lat_min = bounds.get("lat_min", -90)
+    lat_max = bounds.get("lat_max", 90)
     lon_pad = (lon_max - lon_min) * 0.05
+    lat_pad = (lat_max - lat_min) * 0.05
 
     # Resolve the "Colour by" selection
     colour_col = colour_by if colour_by in df.columns else "VAL"
@@ -628,14 +628,14 @@ def _scatter_figure(df, param, plot_type, bounds, show_global=False, colour_by="
     extra_colour = None if colour_col == "VAL" else colour_col
 
     if plot_type == "map" and "LATITUDE" in df.columns:
-        # Aggregate to one value per lat/lon (mean)
-        is_aggregated = df.duplicated(subset=["LATITUDE", "LONGITUDE"]).any()
+        # Aggregate to one value per lon/lat (mean)
+        is_aggregated = df.duplicated(subset=["LONGITUDE", "LATITUDE"]).any()
         agg_kwargs = {colour_col: (colour_col, "mean"), "n_obs": (colour_col, "size")}
         if "_station_label" in df.columns:
             agg_kwargs["stations"] = ("_station_label", _format_hover_list)
         if "_cruise_label" in df.columns:
             agg_kwargs["cruises"] = ("_cruise_label", _format_hover_list)
-        plot_df = df.groupby(["LATITUDE", "LONGITUDE"], as_index=False).agg(**agg_kwargs)
+        plot_df = df.groupby(["LONGITUDE", "LATITUDE"], as_index=False).agg(**agg_kwargs)
 
         title_suffix = " (mean)" if is_aggregated else ""
         hover_data = {"n_obs": True}
@@ -646,7 +646,7 @@ def _scatter_figure(df, param, plot_type, bounds, show_global=False, colour_by="
                 hover_labels[extra_col] = label
 
         fig = px.scatter_geo(
-            plot_df, lat="LATITUDE", lon="LONGITUDE", color=colour_col,
+            plot_df, lon="LONGITUDE", lat="LATITUDE", color=colour_col,
             color_continuous_scale="Viridis",
             labels=hover_labels,
             hover_data=hover_data,
@@ -655,14 +655,14 @@ def _scatter_figure(df, param, plot_type, bounds, show_global=False, colour_by="
         if show_global:
             fig.update_geos(
                 **_GEO_STYLE,
-                lataxis_range=[-90, 90],
                 lonaxis_range=[-180, 180],
+                lataxis_range=[-90, 90],
             )
         else:
             fig.update_geos(
                 **_GEO_STYLE,
-                lataxis_range=[lat_min - lat_pad, lat_max + lat_pad],
                 lonaxis_range=[lon_min - lon_pad, lon_max + lon_pad],
+                lataxis_range=[lat_min - lat_pad, lat_max + lat_pad],
             )
     elif plot_type == "profile":
         fig = px.scatter(
@@ -700,36 +700,36 @@ def _scatter_figure(df, param, plot_type, bounds, show_global=False, colour_by="
 def _grid_figure(df, value_col, depth_label, plot_type, show_global=False):
     """Build a Plotly figure for a gridded table (CSV tab)."""
     if plot_type == "map":
-        # Show only cells with data, aggregated to one value per lat/lon (mean)
+        # Show only cells with data, aggregated to one value per lon/lat (mean)
         valid = df[df[value_col].notna()]
-        is_aggregated = valid.duplicated(subset=["LATITUDE", "LONGITUDE"]).any()
-        plot_df = valid.groupby(["LATITUDE", "LONGITUDE"], as_index=False)[value_col].mean()
+        is_aggregated = valid.duplicated(subset=["LONGITUDE", "LATITUDE"]).any()
+        plot_df = valid.groupby(["LONGITUDE", "LATITUDE"], as_index=False)[value_col].mean()
         title_suffix = " (mean)" if is_aggregated else ""
         fig = px.scatter_geo(
-            plot_df, lat="LATITUDE", lon="LONGITUDE", color=value_col,
+            plot_df, lon="LONGITUDE", lat="LATITUDE", color=value_col,
             color_continuous_scale="Viridis",
             title=f"{value_col}{title_suffix} - {depth_label}",
         )
         # Crop map to grid extent
-        lat_min, lat_max = df["LATITUDE"].min(), df["LATITUDE"].max()
         lon_min, lon_max = df["LONGITUDE"].min(), df["LONGITUDE"].max()
-        lat_pad = (lat_max - lat_min) * 0.05
+        lat_min, lat_max = df["LATITUDE"].min(), df["LATITUDE"].max()
         lon_pad = (lon_max - lon_min) * 0.05
+        lat_pad = (lat_max - lat_min) * 0.05
         if show_global:
             fig.update_geos(
                 **_GEO_STYLE,
-                lataxis_range=[-90, 90],
                 lonaxis_range=[-180, 180],
+                lataxis_range=[-90, 90],
             )
         else:
             fig.update_geos(
                 **_GEO_STYLE,
-                lataxis_range=[lat_min - lat_pad, lat_max + lat_pad],
                 lonaxis_range=[lon_min - lon_pad, lon_max + lon_pad],
+                lataxis_range=[lat_min - lat_pad, lat_max + lat_pad],
             )
     elif plot_type == "missing":
         # Share of missing values (percent) per parameter column
-        meta_cols = {"idx", "LATITUDE", "LONGITUDE", "LEV_M",
+        meta_cols = {"idx", "LONGITUDE", "LATITUDE", "LEV_M",
                      "DATEANDTIME", "water"}
         param_cols = [c for c in df.columns if c not in meta_cols]
         missing = pd.DataFrame({
@@ -840,7 +840,7 @@ def _load_csv(contents, filename):
 
     # Parameter columns
     meta_cols = {
-        "idx", "LATITUDE", "LONGITUDE", "LEV_M",
+        "idx", "LONGITUDE", "LATITUDE", "LEV_M",
         "DATEANDTIME", "water", "miss",
     }
     param_cols = [c for c in df.columns if c not in meta_cols]

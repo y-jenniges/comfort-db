@@ -24,12 +24,12 @@ def comfort_conn():
     conn = sqlite3.connect(":memory:")
     conn.execute(
         "CREATE TABLE station ("
-        "  ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT)"
+        "  ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT)"
     )
     conn.executemany("INSERT INTO station VALUES (?,?,?,?)", [
-        (1, 45.0, -30.0, "2000-01-15"),
-        (2, 55.0, -20.0, "2005-06-10"),
-        (3, 60.0, -10.0, "1998-11-02"),
+        (1, -30.0, 45.0, "2000-01-15"),
+        (2, -20.0, 55.0, "2005-06-10"),
+        (3, -10.0, 60.0, "1998-11-02"),
     ])
 
     _param_ddl = (

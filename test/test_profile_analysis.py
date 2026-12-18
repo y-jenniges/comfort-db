@@ -54,7 +54,7 @@ class TestAverageDuplicateRecordsPerProfile:
     def test_keeps_station_metadata_via_first(self):
         raw = {"OXYGEN": pd.DataFrame({
             "ID": [1, 1], "PROFILE_NUMBER": [1, 1], "LEV_M": [10.0, 10.0],
-            "LATITUDE": [45.0, 45.0], "LONGITUDE": [-30.0, -30.0],
+            "LONGITUDE": [-30.0, -30.0], "LATITUDE": [45.0, 45.0],
             "OXYGEN": [200.0, 220.0],
         })}
         result = average_duplicates_by_profile(raw)

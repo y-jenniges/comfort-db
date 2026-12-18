@@ -419,8 +419,8 @@ class ConversionFormulas:
         """Convert % saturation to umol/kg using TEOS-10 oxygen solubility.
 
         Requires co-located temperature and salinity columns (any casing).
-        Potential temperature is computed from co-located pressure (or depth)/latitude/
-        longitude when available (see :meth:`_potential_temperature_for_o2sol`), otherwise falls
+        Potential temperature is computed from co-located pressure (or depth)/longitude/
+        latitude when available (see :meth:`_potential_temperature_for_o2sol`), otherwise falls
         back to in-situ temperature as an approximation.
         """
         logger.debug("percent -> micromolPerKilogram (gsw.O2sol_SP_pt)")
@@ -444,17 +444,17 @@ class ConversionFormulas:
         """Helper function to compute potential temperature (pt0) for oxygen solubility.
 
         If pressure is not given, it computes pressure from depth and latitude if both are available.
-        Falls back to in-situ temperature when pressure/latitude/longitude are unavailable.
+        Falls back to in-situ temperature when pressure/longitude/latitude are unavailable.
         """
-        lat_col = find_col(df, "LATITUDE", required=False)
         lon_col = find_col(df, "LONGITUDE", required=False)
+        lat_col = find_col(df, "LATITUDE", required=False)
 
         # Resolve pressure (without latitude, the in-situ temperature fallback applies)
         pressure = resolve_pressure(df) if lat_col is not None else None
 
         if pressure is None or pressure.isna().all() or lon_col is None:
-            # Pressure, lat or lon missing
-            logger.warning("percent -> micromolPerKilogram: pressure/latitude/longitude "
+            # Pressure, lon or lat missing
+            logger.warning("percent -> micromolPerKilogram: pressure/longitude/latitude "
                             "missing, using in-situ temperature as an approximation to "
                             "potential temperature")
             return df[temperature_col].to_numpy(dtype=float)
@@ -506,9 +506,9 @@ class ConversionFormulas:
 
         # Get column names
         sal_col = find_col(df, "SALINITY", required=False)
-        lat_col = find_col(df, "LATITUDE", required=False)
         lon_col = find_col(df, "LONGITUDE", required=False)
-        needed = [("salinity", sal_col), ("latitude", lat_col), ("longitude", lon_col)]
+        lat_col = find_col(df, "LATITUDE", required=False)
+        needed = [("salinity", sal_col), ("longitude", lon_col), ("latitude", lat_col)]
         temp_col = None
         if lab_temperature is None:
             temp_col = find_col(df, "TEMPERATURE", required=False)

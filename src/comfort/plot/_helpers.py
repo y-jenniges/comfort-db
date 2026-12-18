@@ -20,8 +20,8 @@ _PRETTY_LABELS = {
     "PROFILE_NUMBER": "Profile number",
     "LEV_M": "Depth [m]",
     "LEV_DBAR": "Depth [dbar]",
-    "LATITUDE": "Latitude",
     "LONGITUDE": "Longitude",
+    "LATITUDE": "Latitude",
     "DATEANDTIME": "Date",
 }
 

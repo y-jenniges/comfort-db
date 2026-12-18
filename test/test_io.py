@@ -37,13 +37,13 @@ def comfort_db(tmp_path):
     conn.execute("""
         CREATE TABLE station (
             ID INTEGER PRIMARY KEY,
-            LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT,
+            LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT,
             CRUISE_ID INTEGER NOT NULL DEFAULT 0
         )
     """)
-    conn.executemany("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (?,?,?,?)", [
-        (1, 45.0, -30.0, "2000-01-15"),
-        (2, 55.0, -20.0, "2005-06-10"),
+    conn.executemany("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (?,?,?,?)", [
+        (1, -30.0, 45.0, "2000-01-15"),
+        (2, -20.0, 55.0, "2005-06-10"),
     ])
 
     # Common column layout for parameter tables
@@ -182,8 +182,8 @@ class TestDescribeVariables:
     def test_units_resolved_when_units_table_present(self, tmp_path):
         db_path = str(tmp_path / "with_units.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute("CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, PROFILE_NUMBER INTEGER, PROFILE_BEST INTEGER, UNITS_ID INTEGER, INSTRUMENT_ID INTEGER)")
         conn.execute("INSERT INTO P_NITRATE VALUES (1, 0.0, 0.0, 5.0, 1, 3, 0, 1, 1, 1, 3, 1)")
         conn.execute("CREATE TABLE UNITS (ID INTEGER PRIMARY KEY, NAME_SHORT TEXT)")
@@ -207,8 +207,8 @@ class TestDescribeVariables:
     def test_instruments_resolved_when_instrument_table_present(self, tmp_path):
         db_path = str(tmp_path / "with_instruments.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(
             "CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
             "PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, "
@@ -255,8 +255,8 @@ class TestDescribeVariables:
     def test_multiple_units_shown(self, tmp_path):
         db_path = str(tmp_path / "multi_units.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(
             "CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
             "PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, "
@@ -278,8 +278,8 @@ class TestDescribeVariables:
     def test_multiple_units_warns(self, tmp_path, caplog):
         db_path = str(tmp_path / "multi_units_warn.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(
             "CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
             "PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, "
@@ -302,11 +302,11 @@ class TestDescribeVariables:
         db_path = str(tmp_path / "with_platforms.sqlite")
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, "
-            "LONGITUDE REAL, DATEANDTIME TEXT, PLATFORM_ID INTEGER, CRUISE_ID INTEGER NOT NULL DEFAULT 0)"
+            "CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, "
+            "LATITUDE REAL, DATEANDTIME TEXT, PLATFORM_ID INTEGER, CRUISE_ID INTEGER NOT NULL DEFAULT 0)"
         )
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME, PLATFORM_ID) VALUES (1, 45.0, -30.0, '2000-01-15', 100)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME, PLATFORM_ID) VALUES (2, 55.0, -20.0, '2005-06-10', 200)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME, PLATFORM_ID) VALUES (1, -30.0, 45.0, '2000-01-15', 100)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME, PLATFORM_ID) VALUES (2, -20.0, 55.0, '2005-06-10', 200)")
         conn.execute(
             "CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
             "PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, "
@@ -342,8 +342,8 @@ class TestSubsetRegion:
     @staticmethod
     def _df():
         return pd.DataFrame({
-            "LATITUDE": [10.0, 20.0, 30.0],
             "LONGITUDE": [5.0, 10.0, 15.0],
+            "LATITUDE": [10.0, 20.0, 30.0],
             "LEV_M": [10.0, 100.0, 500.0],
             "DATEANDTIME": ["2000-01-01", "2005-06-15", "2010-12-31"],
             "VAL": [1.0, 2.0, 3.0],
@@ -401,8 +401,8 @@ class TestSubsetRegion:
 
     # A filter on a column absent from df raises instead of returning unfiltered data
     @pytest.mark.parametrize("column, kwargs", [
-        ("LATITUDE", {"lat_min": 15.0}),
         ("LONGITUDE", {"lon_max": 12.0}),
+        ("LATITUDE", {"lat_min": 15.0}),
         ("LEV_M", {"depth_max": 200.0}),
         ("DATEANDTIME", {"date_min": "2005-01-01 00:00:00"}),
     ])
@@ -448,8 +448,8 @@ class TestSubsetRegion:
             Polygon([(-180, -10), (-170, -10), (-170, 10), (-180, 10)]),
         ])
         df = pd.DataFrame({
-            "LATITUDE": [0.0, 0.0, 0.0],
             "LONGITUDE": [175.0, -175.0, 0.0],
+            "LATITUDE": [0.0, 0.0, 0.0],
             "VAL": [1.0, 2.0, 3.0],
         })
         r = subset_region(df, region={"pacific_strip": pacific_strip})
@@ -464,8 +464,8 @@ class TestSubsetRegion:
             Polygon([(-180, -10), (-170, -10), (-170, 10), (-180, 10)]),
         ])
         df = pd.DataFrame({
-            "LATITUDE": [0.0, 0.0],
             "LONGITUDE": [175.0, -175.0],
+            "LATITUDE": [0.0, 0.0],
             "VAL": [1.0, 2.0],
         })
         r = subset_region(df, lon_min=-180.0, lon_max=0.0, region={"pacific_strip": pacific_strip})
@@ -493,7 +493,7 @@ class TestLoadComfort:
     # Station geo columns are joined in dict mode
     def test_dict_contains_geo_columns(self, comfort_db):
         result = load_comfort(comfort_db, output="dict")
-        assert {"LATITUDE", "LONGITUDE", "DATEANDTIME"}.issubset(result["NITRATE"].columns)
+        assert {"LONGITUDE", "LATITUDE", "DATEANDTIME"}.issubset(result["NITRATE"].columns)
 
     # The generic VAL column is renamed to the parameter's own name
     def test_dict_val_renamed_to_param(self, comfort_db):
@@ -528,7 +528,7 @@ class TestLoadComfort:
         assert result["NITRATE"]["PROFILE_NUMBER"].nunique() == 1
         assert result["NITRATE"]["LATITUDE"].iloc[0] == 55.0
 
-    # region restricts the returned data to an arbitrary polygon (no lat/lon box needed)
+    # region restricts the returned data to an arbitrary polygon (no lon/lat box needed)
     @needs_shapely
     def test_region_filter(self, comfort_db):
         region = {"box": [(-25, 50), (-15, 50), (-15, 60), (-25, 60)]}
@@ -572,7 +572,7 @@ class TestLoadComfort:
         result = load_comfort(comfort_db, target_depths=[0, 100, 200])
         np.testing.assert_array_equal(result["depth"].values, [0.0, 100.0, 200.0])
 
-    # Latitude/longitude are exposed as coordinates, not data variables, when target_depths is given
+    # Longitude/latitude are exposed as coordinates, not data variables, when target_depths is given
     def test_xarray_geo_coords(self, comfort_db):
         pytest.importorskip("xarray")
         result = load_comfort(comfort_db, target_depths=[0, 100, 200])
@@ -637,9 +637,9 @@ class TestLoadComfort:
         pytest.importorskip("xarray")
         db_path = str(tmp_path / "shared_pnum.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (10, 45.0, -30.0, '2000-01-15')")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (20, 55.0, -20.0, '2005-06-10')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (10, -30.0, 45.0, '2000-01-15')")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (20, -20.0, 55.0, '2005-06-10')")
         conn.execute(
             "CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
             "PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, "
@@ -664,8 +664,8 @@ class TestLoadComfort:
         pytest.importorskip("xarray")
         db_path = str(tmp_path / "with_instr.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(
             "CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
             "PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, "
@@ -702,10 +702,10 @@ class TestLoadComfort:
         db_path = str(tmp_path / "with_platform.sqlite")
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, "
-            "LONGITUDE REAL, DATEANDTIME TEXT, PLATFORM_ID INTEGER, CRUISE_ID INTEGER NOT NULL DEFAULT 0)"
+            "CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, "
+            "LATITUDE REAL, DATEANDTIME TEXT, PLATFORM_ID INTEGER, CRUISE_ID INTEGER NOT NULL DEFAULT 0)"
         )
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME, PLATFORM_ID) VALUES (1, 45.0, -30.0, '2000-01-15', 100)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME, PLATFORM_ID) VALUES (1, -30.0, 45.0, '2000-01-15', 100)")
         conn.execute(
             "CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
             "PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, "
@@ -732,8 +732,8 @@ class TestLoadComfort:
         pytest.importorskip("xarray")
         db_path = str(tmp_path / "unit_attrs.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(
             "CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
             "PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, "
@@ -755,8 +755,8 @@ class TestLoadComfort:
         pytest.importorskip("xarray")
         db_path = str(tmp_path / "mixed_units.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(
             "CREATE TABLE P_NITRATE (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
             "PQF1 INTEGER, PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, "
@@ -781,7 +781,7 @@ class TestLoadComfort:
 class TestReadParameter:
     """Tests for read_parameter with spatial/temporal filters."""
 
-    # LATITUDE/LONGITUDE/DATEANDTIME are always joined in
+    # LONGITUDE/LATITUDE/DATEANDTIME are always joined in
     def test_station_columns_always_included(self, comfort_db):
         conn = sqlite3.connect(comfort_db)
         df = read_parameter(conn, "NITRATE")
@@ -1091,10 +1091,10 @@ class TestReadWithGeoSharedQuery:
     def test_profiles_extra_cols_and_salinity_join(self):
         # Dummy DB
         conn = sqlite3.connect(":memory:")
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, "
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, "
                      "DATEANDTIME TEXT, CRUISE_ID INTEGER)")
         conn.executemany("INSERT INTO station VALUES (?,?,?,?,?)",
-                         [(1, 45.0, -30.0, "2000-01-15", 100), (2, 55.0, -20.0, "2005-06-10", 200)])
+                         [(1, -30.0, 45.0, "2000-01-15", 100), (2, -20.0, 55.0, "2005-06-10", 200)])
         ddl = ("CREATE TABLE {tbl} (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, PQF1 INTEGER, PQF2 INTEGER, "
                "SQF INTEGER, BOTTLE_NUMBER INTEGER, PROFILE_NUMBER INTEGER, PROFILE_BEST INTEGER, "
                "UNITS_ID INTEGER, INSTRUMENT_ID INTEGER)")
@@ -1127,11 +1127,11 @@ class TestFractionalSecondStations:
     def _conn():
         # Dummy DB with an oxygen table (three samples) and three stations
         conn = sqlite3.connect(":memory:")
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.executemany("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (?,?,?,?)", [
-            (1, 45.0, -30.0, "2009-10-09 04:02:01"),
-            (2, 45.0, -30.0, "2009-10-09 04:02:02.000970"),
-            (3, 45.0, -30.0, "2009-10-09 04:02:03"),
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.executemany("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (?,?,?,?)", [
+            (1, -30.0, 45.0, "2009-10-09 04:02:01"),
+            (2, -30.0, 45.0, "2009-10-09 04:02:02.000970"),
+            (3, -30.0, 45.0, "2009-10-09 04:02:03"),
         ])
         conn.execute("CREATE TABLE P_OXYGEN (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, PQF1 INTEGER, "
                      "PQF2 INTEGER, SQF INTEGER, BOTTLE_NUMBER INTEGER, PROFILE_NUMBER INTEGER, "
@@ -1223,8 +1223,8 @@ class TestLoadComfortUnitConversion:
         def _make(with_ts_tables=True):
             db_path = str(tmp_path / "convert.sqlite")
             conn = sqlite3.connect(db_path)
-            conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-            conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+            conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+            conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
             conn.execute(self._param_ddl.format(tbl="P_OXYGEN"))
             conn.executemany("INSERT INTO P_OXYGEN VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
                 (1, 0.0, 0.0, 80.0, 1, 3, 0, 1, 1, 1, 10, 1),
@@ -1244,12 +1244,12 @@ class TestLoadComfortUnitConversion:
             return db_path
         return _make
 
-    # The join must supply LEV_DBAR/LATITUDE/LONGITUDE alongside temperature/salinity
+    # The join must supply LEV_DBAR/LONGITUDE/LATITUDE alongside temperature/salinity
     def test_join_supplies_pressure_and_geo_alongside_ts(self, tmp_path):
         db_path = str(tmp_path / "geo_join.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(self._param_ddl.format(tbl="P_OXYGEN"))
         conn.execute("INSERT INTO P_OXYGEN VALUES (1, 2000.0, 1975.0, 80.0, 1, 3, 0, 1, 1, 1, 10, 1)")
         conn.execute(self._param_ddl.format(tbl="P_TEMPERATURE"))
@@ -1263,7 +1263,7 @@ class TestLoadComfortUnitConversion:
         df = _read_with_geo(conn, "OXYGEN", quality_flags=None, with_temperature=True, with_salinity=True)
         conn.close()
 
-        assert {"LEV_DBAR", "LATITUDE", "LONGITUDE"}.issubset(df.columns)
+        assert {"LEV_DBAR", "LONGITUDE", "LATITUDE"}.issubset(df.columns)
         assert df["temperature"].iloc[0] == 10.0
         assert df["salinity"].iloc[0] == 35.0
 
@@ -1273,7 +1273,7 @@ class TestLoadComfortUnitConversion:
         db_path = oxygen_db(with_ts_tables=True)
         conn = sqlite3.connect(db_path)
         conn.execute(
-            "CREATE VIEW E_OXYGEN AS SELECT p.*, s.LATITUDE, s.LONGITUDE, s.DATEANDTIME "
+            "CREATE VIEW E_OXYGEN AS SELECT p.*, s.LONGITUDE, s.LATITUDE, s.DATEANDTIME "
             "FROM P_OXYGEN p JOIN station s ON p.ID = s.ID"
         )
         conn.commit()
@@ -1322,8 +1322,8 @@ class TestLoadComfortUnitConversion:
         pytest.importorskip("xarray")
         db_path = str(tmp_path / "convert_attrs.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(self._param_ddl.format(tbl="P_NITRATE"))
         conn.executemany("INSERT INTO P_NITRATE VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
             (1, 0.0, 0.0, 5.0, 1, 3, 0, 1, 1, 1, 3, 1),
@@ -1344,8 +1344,8 @@ class TestLoadComfortUnitConversion:
     def test_join_supplies_salinity_for_dic(self, tmp_path):
         db_path = str(tmp_path / "dic_join.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(self._param_ddl.format(tbl="P_DIC"))
         conn.execute("INSERT INTO P_DIC VALUES (1, 0.0, 0.0, 2.2, 1, 3, 0, 1, 1, 1, 7, 1)")
         conn.execute(self._param_ddl.format(tbl="P_SALINITY"))
@@ -1362,8 +1362,8 @@ class TestLoadComfortUnitConversion:
     def test_use_density_changes_result_vs_constant_fallback(self, tmp_path):
         db_path = str(tmp_path / "convert_dens.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(self._param_ddl.format(tbl="P_DIC"))
         conn.execute("INSERT INTO P_DIC VALUES (1, 0.0, 0.0, 2.2, 1, 3, 0, 1, 1, 1, 7, 1)")
         conn.execute(self._param_ddl.format(tbl="P_SALINITY"))
@@ -1385,8 +1385,8 @@ class TestLoadComfortUnitConversion:
 
         db_path = str(tmp_path / "dic_join_qc.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(self._param_ddl.format(tbl="P_DIC"))
         conn.execute("INSERT INTO P_DIC VALUES (1, 0.0, 0.0, 2.2, 1, 3, 0, 1, 1, 1, 7, 1)")
         conn.execute(self._param_ddl.format(tbl="P_SALINITY"))
@@ -1406,8 +1406,8 @@ class TestLoadComfortUnitConversion:
     def test_no_ts_join_for_non_density_targets(self, tmp_path):
         db_path = str(tmp_path / "no_selfjoin.sqlite")
         conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
-        conn.execute("INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (1, 45.0, -30.0, '2000-01-15')")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (1, -30.0, 45.0, '2000-01-15')")
         conn.execute(self._param_ddl.format(tbl="P_SALINITY"))
         conn.execute("INSERT INTO P_SALINITY VALUES (1, 0.0, 0.0, 35.0, 1, 3, 0, 1, 1, 1, 2, 1)")
         conn.execute("CREATE TABLE UNITS (ID INTEGER PRIMARY KEY, NAME_SHORT TEXT)")
@@ -1475,7 +1475,7 @@ class TestEmptySummaries:
     def bare_conn(self):
         # DB without parameter tables (only station table)
         conn = sqlite3.connect(":memory:")
-        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)")
         yield conn
         conn.close()
 

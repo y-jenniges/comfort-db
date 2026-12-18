@@ -28,7 +28,7 @@ class TestSeasonalMean:
         for year in [2000, 2001]:
             for month in range(1, 13):
                 rows.append({
-                    "LATITUDE": 10.0, "LONGITUDE": 20.0, "LEV_M": 0.0,
+                    "LONGITUDE": 20.0, "LATITUDE": 10.0, "LEV_M": 0.0,
                     "DATEANDTIME": f"{year}-{month:02d}-15",
                     "VAL": float(month),
                 })
@@ -58,7 +58,7 @@ class TestSeasonalMean:
             n_obs = 100 if month in (6, 7, 8) else 1
             for _ in range(n_obs):
                 rows.append({
-                    "LATITUDE": 10.0, "LONGITUDE": 20.0, "LEV_M": 0.0,
+                    "LONGITUDE": 20.0, "LATITUDE": 10.0, "LEV_M": 0.0,
                     "DATEANDTIME": f"2000-{month:02d}-15",
                     "VAL": 20.0 if month in (6, 7, 8) else 5.0,
                 })
@@ -73,15 +73,15 @@ class TestSeasonalMean:
         naive = df["VAL"].mean()
         assert not np.isclose(naive, expected)
 
-    # group_cols lets the caller group by columns other than LATITUDE/LONGITUDE/LEV_M
+    # group_cols lets the caller group by columns other than LONGITUDE/LATITUDE/LEV_M
     def test_custom_group_cols(self):
         df = pd.DataFrame({
-            "LAT": [10.0] * 12,
             "LON": [20.0] * 12,
+            "LAT": [10.0] * 12,
             "DATEANDTIME": [f"2000-{m:02d}-15" for m in range(1, 13)],
             "VAL": [float(m) for m in range(1, 13)],
         })
-        result = seasonal_mean(df, group_cols=["LAT", "LON"])
+        result = seasonal_mean(df, group_cols=["LON", "LAT"])
         assert len(result) == 1
         assert "YEAR" in result.columns
 
@@ -101,7 +101,7 @@ class TestSeasonalMean:
 
 class TestAverageDuplicateLocations:
     def _loc(self, **overrides):
-        base = {"LATITUDE": 10.0, "LONGITUDE": 20.0, "LEV_M": 1000.0, "LEV_DBAR": 1009.0, "DATEANDTIME": "2000-01-15"}
+        base = {"LONGITUDE": 20.0, "LATITUDE": 10.0, "LEV_M": 1000.0, "LEV_DBAR": 1009.0, "DATEANDTIME": "2000-01-15"}
         base.update(overrides)
         return base
 
@@ -156,8 +156,8 @@ class TestDropLandCells:
     def _make_wide(self, water, val):
         """Each row is a distinct grid cell (distinct LATITUDE), single time step."""
         return pd.DataFrame({
-            "LATITUDE": [float(i) for i in range(len(water))],
             "LONGITUDE": [0.0] * len(water),
+            "LATITUDE": [float(i) for i in range(len(water))],
             "LEV_M": [0.0] * len(water),
             "DATEANDTIME": ["2000-01-01"] * len(water),
             "water": water,
@@ -187,8 +187,8 @@ class TestDropLandCells:
     # (grid stays identical across time)
     def test_land_cell_with_value_in_any_time_step_kept_in_all(self):
         df = pd.DataFrame({
-            "LATITUDE":    [0.0, 1.0, 2.0, 2.0, 0.0, 1.0],
             "LONGITUDE":   [0.0] * 6,
+            "LATITUDE":    [0.0, 1.0, 2.0, 2.0, 0.0, 1.0],
             "LEV_M":       [0.0] * 6,
             "DATEANDTIME": ["2000", "2000", "2000", "2001", "2001", "2001"],
             "water":       [False] * 6,
@@ -211,8 +211,8 @@ class TestDropLandCells:
     def _make_wide_no_time(self, water, val):
         """Each row is a distinct grid cell (distinct LATITUDE)."""
         return pd.DataFrame({
-            "LATITUDE": [float(i) for i in range(len(water))],
             "LONGITUDE": [0.0] * len(water),
+            "LATITUDE": [float(i) for i in range(len(water))],
             "LEV_M": [0.0] * len(water),
             "water": water,
             "P_NITRATE": val,
@@ -237,11 +237,11 @@ class TestDropLandCells:
         result = _drop_land_cells(df)
         assert len(result) == 2
 
-    # "Ever has data" is evaluated per (lat, lon, depth) cell, across depths too
+    # "Ever has data" is evaluated per (lon, lat, depth) cell, across depths too
     def test_no_time_multiple_depths(self):
         df = pd.DataFrame({
-            "LATITUDE": [0.5, 0.5, 1.5, 1.5],
             "LONGITUDE": [0.5, 0.5, 0.5, 0.5],
+            "LATITUDE": [0.5, 0.5, 1.5, 1.5],
             "LEV_M": [0.0, 100.0, 0.0, 100.0],
             "water": [False, False, True, True],
             "P_NITRATE": [3.0, None, 1.0, 2.0],
@@ -294,8 +294,8 @@ class TestGridValidation:
     """Grid constructor must raise an error for invalid parameters."""
 
     _COMMON_PARAMS = dict(
-        lat_min=-90, lat_max=90, dlat=1,
         lon_min=-180, lon_max=180, dlon=1,
+        lat_min=-90, lat_max=90, dlat=1,
         z_min=0, z_max=1000, dz=100,
         time_min="2000-01-01 00:00:00", time_max="2001-01-01 00:00:00",
         mode="Y", dtime=1,
@@ -403,11 +403,11 @@ class TestGridValidation:
         with pytest.raises(FileNotFoundError):
             Grid(**{**self._COMMON_PARAMS, "lat_min": 0, "lat_max": 1, "dlat": 0.1})
 
-    # min must be smaller than max for latitude, longitude and depth
+    # min must be smaller than max for longitude, latitude and depth
     @pytest.mark.parametrize("params", [
+        dict(lon_min=50, lon_max=-50),
         dict(lat_min=30, lat_max=10),
         dict(lat_min=10, lat_max=10),
-        dict(lon_min=50, lon_max=-50),
         dict(z_min=500, z_max=100),
     ])
     def test_min_not_smaller_than_max_raises(self, params):
@@ -415,21 +415,21 @@ class TestGridValidation:
             Grid(**{**self._COMMON_PARAMS, **params})
 
     # Steps must be positive
-    @pytest.mark.parametrize("params", [dict(dlat=0), dict(dlon=-1), dict(dz=0), dict(dz=-100)])
+    @pytest.mark.parametrize("params", [dict(dlon=-1), dict(dlat=0), dict(dz=0), dict(dz=-100)])
     def test_non_positive_step_raises(self, params):
         with pytest.raises(ValueError, match="must be > 0"):
             Grid(**{**self._COMMON_PARAMS, **params})
 
 
 def _full_grid_df(with_time=False, time_array=("2000-01-01 00:00:00",)):
-    """Full (lat, lon, depth[, time]) template matching the stub grids below."""
-    lat, lon, lev = [2.5, 7.5], [2.5, 7.5], [0.0, 50.0]
+    """Full (lon, lat, depth[, time]) template matching the stub grids below."""
+    lon, lat, lev = [2.5, 7.5], [2.5, 7.5], [0.0, 50.0]
     if with_time:
-        rows = list(itertools.product(lat, lon, lev, time_array))
-        df = pd.DataFrame(rows, columns=["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"])
+        rows = list(itertools.product(lon, lat, lev, time_array))
+        df = pd.DataFrame(rows, columns=["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"])
     else:
-        rows = list(itertools.product(lat, lon, lev))
-        df = pd.DataFrame(rows, columns=["LATITUDE", "LONGITUDE", "LEV_M"])
+        rows = list(itertools.product(lon, lat, lev))
+        df = pd.DataFrame(rows, columns=["LONGITUDE", "LATITUDE", "LEV_M"])
     df["water"] = True
     return df
 
@@ -439,7 +439,7 @@ def _make_grid_stub(mode="Y", time_array=("2000-01-01 00:00:00",), time_min="200
     """Build a dummy Grid with time (no bathymetry/xarray needed)."""
     grid = object.__new__(Grid)
     for k, v in dict(
-        lat_min=0, lat_max=10, dlat=5, lon_min=0, lon_max=10, dlon=5,
+        lon_min=0, lon_max=10, dlon=5, lat_min=0, lat_max=10, dlat=5,
         z_min=0, z_max=100, dz=50, z_levels=None, z_edges=None,
         mode=mode, time_array=np.array(time_array), time_min=time_min, time_max=time_max,
         dtime=1, selection=None,
@@ -453,7 +453,7 @@ def _make_no_time_grid_stub():
     """Build a dummy Grid without time axis (no bathymetry/xarray needed)."""
     grid = object.__new__(Grid)
     for k, v in dict(
-        lat_min=0, lat_max=10, dlat=5, lon_min=0, lon_max=10, dlon=5,
+        lon_min=0, lon_max=10, dlon=5, lat_min=0, lat_max=10, dlat=5,
         z_min=0, z_max=100, dz=50, z_levels=None, z_edges=None, mode=None,
     ).items():
         setattr(grid, k, v)
@@ -468,8 +468,8 @@ class TestBinSpace:
     def test_bins_and_drops_out_of_range_rows(self):
         grid = _make_grid_stub()
         df = pd.DataFrame({
-            "LATITUDE": [1.0, 6.0, 20.0],
             "LONGITUDE": [1.0, 6.0, 1.0],
+            "LATITUDE": [1.0, 6.0, 20.0],
             "LEV_M": [10.0, 60.0, 10.0],
             "VAL": [1.0, 2.0, 3.0],
         })
@@ -481,8 +481,8 @@ class TestBinSpace:
     def test_no_agg_returns_every_row(self):
         grid = _make_grid_stub()
         df = pd.DataFrame({
-            "LATITUDE": [1.0, 2.0],
             "LONGITUDE": [1.0, 2.0],
+            "LATITUDE": [1.0, 2.0],
             "LEV_M": [10.0, 20.0],
             "VAL": [1.0, 3.0],
         })
@@ -493,8 +493,8 @@ class TestBinSpace:
     def test_aggregates_when_value_col_and_agg_given(self):
         grid = _make_grid_stub()
         df = pd.DataFrame({
-            "LATITUDE": [1.0, 2.0],
             "LONGITUDE": [1.0, 2.0],
+            "LATITUDE": [1.0, 2.0],
             "LEV_M": [10.0, 20.0],
             "VAL": [1.0, 3.0],
         })
@@ -506,8 +506,8 @@ class TestBinSpace:
     def test_list_agg_flattens_and_renames_first_stat_to_value_col(self):
         grid = _make_grid_stub()
         df = pd.DataFrame({
-            "LATITUDE": [1.0, 1.0],
             "LONGITUDE": [1.0, 1.0],
+            "LATITUDE": [1.0, 1.0],
             "LEV_M": [10.0, 10.0],
             "VAL": [1.0, 3.0],
         })
@@ -538,8 +538,8 @@ class TestCellAxes:
         lon = np.arange(0.0, 4.0, 0.5)
         lat = np.arange(0.0, 4.0, 0.5)
         ds = xarray.Dataset(
-            {"elevation": (("lat", "lon"), np.full((len(lat), len(lon)), -500.0))},
-            coords={"lat": lat, "lon": lon},
+            {"elevation": (("lon", "lat"), np.full((len(lon), len(lat)), -500.0))},
+            coords={"lon": lon, "lat": lat},
         )
         path = str(tmp_path / "bathymetry.nc")
         ds.to_netcdf(path)
@@ -564,7 +564,7 @@ class TestCellAxes:
             assert np.array_equal(np.sort(binned[col].unique()), np.sort(grid.grid[col].unique()))
 
         # Merging the binned values onto the template fills every cell of the first depth layer
-        merged = grid.grid.merge(binned, on=["LATITUDE", "LONGITUDE", "LEV_M"], how="left")
+        merged = grid.grid.merge(binned, on=["LONGITUDE", "LATITUDE", "LEV_M"], how="left")
         assert merged.loc[merged["LEV_M"] == 0, "VAL"].notna().all()
 
     # An axis has (max - min) / step cells and one more edge
@@ -676,7 +676,7 @@ class TestBinTime:
         grid = _make_grid_stub(time_array=("2000-01-01 00:00:00", "2001-01-01 00:00:00"),
                                time_max="2001-12-31 23:59:59")
         df = pd.DataFrame({
-            "LATITUDE": [1.0, 1.0], "LONGITUDE": [1.0, 1.0], "LEV_M": [10.0, 10.0],
+            "LONGITUDE": [1.0, 1.0], "LATITUDE": [1.0, 1.0], "LEV_M": [10.0, 10.0],
             "DATEANDTIME": ["2000-03-01", "2000-06-01"],
             "VAL": [1.0, 3.0],
         })
@@ -692,7 +692,7 @@ class TestTimeWindow:
     @staticmethod
     def _df(dates):
         # Simple df (onw row)
-        return pd.DataFrame({"LATITUDE": 1.0, "LONGITUDE": 1.0, "LEV_M": 10.0,
+        return pd.DataFrame({"LONGITUDE": 1.0, "LATITUDE": 1.0, "LEV_M": 10.0,
                              "DATEANDTIME": dates, "VAL": np.arange(len(dates), dtype=float)})
 
     # Both ends are included (Y mode)
@@ -738,7 +738,7 @@ class TestGridBinComposesSpaceAndTime:
     def test_bin_combines_space_and_time_binning(self):
         grid = _make_grid_stub()
         df = pd.DataFrame({
-            "LATITUDE": [1.0, 6.0], "LONGITUDE": [1.0, 6.0], "LEV_M": [10.0, 60.0],
+            "LONGITUDE": [1.0, 6.0], "LATITUDE": [1.0, 6.0], "LEV_M": [10.0, 60.0],
             "DATEANDTIME": ["2000-03-01", "2000-06-01"],
             "VAL": [1.0, 5.0],
         })
@@ -755,7 +755,7 @@ class TestGridBinSeasonalMean:
     def test_weights_months_equally_regardless_of_sample_count(self):
         grid = _make_grid_stub()
         df = pd.DataFrame({
-            "LATITUDE": [1.0, 1.0, 1.0, 1.0], "LONGITUDE": [1.0, 1.0, 1.0, 1.0],
+            "LONGITUDE": [1.0, 1.0, 1.0, 1.0], "LATITUDE": [1.0, 1.0, 1.0, 1.0],
             "LEV_M": [10.0, 10.0, 10.0, 10.0],
             "DATEANDTIME": ["2000-01-01", "2000-01-05", "2000-01-20", "2000-07-01"],
             "VAL": [0.0, 0.0, 0.0, 30.0],
@@ -771,7 +771,7 @@ class TestGridBinSeasonalMean:
         grid = _make_grid_stub(time_array=("2000-01-01 00:00:00", "2001-01-01 00:00:00"),
                                time_max="2002-01-01 00:00:00")
         df = pd.DataFrame({
-            "LATITUDE": 1.0, "LONGITUDE": 1.0, "LEV_M": 10.0,
+            "LONGITUDE": 1.0, "LATITUDE": 1.0, "LEV_M": 10.0,
             "DATEANDTIME": ["2001-03-01 00:00:00", "2002-01-01 00:00:00"], "VAL": [1.0, 100.0],
         })
         result = grid.bin(df, "VAL", agg="seasonal_mean")
@@ -781,7 +781,7 @@ class TestGridBinSeasonalMean:
     @pytest.mark.parametrize("kwargs", [{"mode": "YM"}, {"time_min": "2000-07-01 00:00:00"}])
     def test_unsupported_grid_raises(self, kwargs):
         grid = _make_grid_stub(**kwargs)
-        df = pd.DataFrame({"LATITUDE": 1.0, "LONGITUDE": 1.0, "LEV_M": 10.0,
+        df = pd.DataFrame({"LONGITUDE": 1.0, "LATITUDE": 1.0, "LEV_M": 10.0,
                            "DATEANDTIME": ["2000-08-01"], "VAL": [1.0]})
         with pytest.raises(ValueError, match="seasonal_mean"):
             grid.bin(df, "VAL", agg="seasonal_mean")
@@ -790,7 +790,7 @@ class TestGridBinSeasonalMean:
     def test_map_dataframes_accepts_seasonal_mean_as_agg(self):
         grid = _make_grid_stub()
         dataframes = {"TEMPERATURE": pd.DataFrame({
-            "LATITUDE": [1.0, 1.0, 1.0], "LONGITUDE": [1.0, 1.0, 1.0], "LEV_M": [10.0, 10.0, 10.0],
+            "LONGITUDE": [1.0, 1.0, 1.0], "LATITUDE": [1.0, 1.0, 1.0], "LEV_M": [10.0, 10.0, 10.0],
             "DATEANDTIME": ["2000-01-01", "2000-01-15", "2000-07-01"],
             "TEMPERATURE": [0.0, 0.0, 20.0],
         })}
@@ -805,8 +805,8 @@ class TestNoTimeGridBin:
     def test_bin_delegates_to_bin_space(self):
         grid = _make_no_time_grid_stub()
         df = pd.DataFrame({
-            "LATITUDE": [1.0, 2.0],
             "LONGITUDE": [1.0, 2.0],
+            "LATITUDE": [1.0, 2.0],
             "LEV_M": [10.0, 20.0],
             "VAL": [1.0, 3.0],
         })
@@ -817,7 +817,7 @@ class TestNoTimeGridBin:
     # Time operations are rejected instead of silently doing nothing
     def test_time_operations_raise(self):
         grid = _make_no_time_grid_stub()
-        df = pd.DataFrame({"LATITUDE": [1.0], "LONGITUDE": [1.0], "LEV_M": [10.0], "VAL": [1.0]})
+        df = pd.DataFrame({"LONGITUDE": [1.0], "LATITUDE": [1.0], "LEV_M": [10.0], "VAL": [1.0]})
         with pytest.raises(ValueError, match="time axis"):
             grid.bin_time(df, "VAL")
         with pytest.raises(ValueError, match="time axis"):
@@ -837,11 +837,11 @@ class TestMapDataframes:
         grid = _make_no_time_grid_stub()
         dataframes = {
             "NITRATE": pd.DataFrame({
-                "LATITUDE": [1.0, 2.0], "LONGITUDE": [1.0, 2.0], "LEV_M": [10.0, 10.0],
+                "LONGITUDE": [1.0, 2.0], "LATITUDE": [1.0, 2.0], "LEV_M": [10.0, 10.0],
                 "NITRATE": [1.0, 3.0],
             }),
             "OXYGEN": pd.DataFrame({
-                "LATITUDE": [6.0], "LONGITUDE": [6.0], "LEV_M": [60.0],
+                "LONGITUDE": [6.0], "LATITUDE": [6.0], "LEV_M": [60.0],
                 "OXYGEN": [5.0],
             }),
         }
@@ -849,10 +849,10 @@ class TestMapDataframes:
         assert len(result) == 8  # full grid template preserved (2x2x2 cells)
         assert {"P_NITRATE", "P_OXYGEN"}.issubset(result.columns)
 
-        cell = result[(result["LATITUDE"] == 2.5) & (result["LONGITUDE"] == 2.5) & (result["LEV_M"] == 0.0)]
+        cell = result[(result["LONGITUDE"] == 2.5) & (result["LATITUDE"] == 2.5) & (result["LEV_M"] == 0.0)]
         assert cell["P_NITRATE"].iloc[0] == 2.0
 
-        cell = result[(result["LATITUDE"] == 7.5) & (result["LONGITUDE"] == 7.5) & (result["LEV_M"] == 50.0)]
+        cell = result[(result["LONGITUDE"] == 7.5) & (result["LATITUDE"] == 7.5) & (result["LEV_M"] == 50.0)]
         assert cell["P_OXYGEN"].iloc[0] == 5.0
 
     # A list for agg names the extra statistics per parameter, so two parameters do not collide on the merge
@@ -864,7 +864,7 @@ class TestMapDataframes:
         }
         result = grid.map_dataframes(dataframes, agg=["mean", "median", "std", "count"])
         assert not [c for c in result.columns if c.endswith(("_x", "_y"))]  # no auto suffixes
-        cell = result[(result["LATITUDE"] == 2.5) & (result["LONGITUDE"] == 2.5) & (result["LEV_M"] == 0.0)]
+        cell = result[(result["LONGITUDE"] == 2.5) & (result["LATITUDE"] == 2.5) & (result["LEV_M"] == 0.0)]
         assert cell["P_NITRATE"].iloc[0] == 2.0
         assert cell["P_NITRATE_count"].iloc[0] == 2
         assert cell["P_OXYGEN"].iloc[0] == 15.0
@@ -875,15 +875,15 @@ class TestMapDataframes:
     @pytest.mark.parametrize("key, column", [("nitrate", "NITRATE"), ("NITRATE", "p_nitrate"), ("P_NITRATE", "nitrate")])
     def test_key_and_column_spellings(self, key, column):
         grid = _make_no_time_grid_stub()
-        df = pd.DataFrame({"LATITUDE": [1.0, 2.0], "LONGITUDE": [1.0, 2.0], "LEV_M": [10.0, 10.0], column: [1.0, 3.0]})
+        df = pd.DataFrame({"LONGITUDE": [1.0, 2.0], "LATITUDE": [1.0, 2.0], "LEV_M": [10.0, 10.0], column: [1.0, 3.0]})
         result = grid.map_dataframes({key: df})
-        cell = result[(result["LATITUDE"] == 2.5) & (result["LONGITUDE"] == 2.5) & (result["LEV_M"] == 0.0)]
+        cell = result[(result["LONGITUDE"] == 2.5) & (result["LATITUDE"] == 2.5) & (result["LEV_M"] == 0.0)]
         assert cell["P_NITRATE"].iloc[0] == 2.0
 
     # A key without a matching value column is an error
     def test_missing_value_column_raises(self):
         grid = _make_no_time_grid_stub()
-        df = pd.DataFrame({"LATITUDE": [1.0], "LONGITUDE": [1.0], "LEV_M": [10.0], "OXYGEN": [1.0]})
+        df = pd.DataFrame({"LONGITUDE": [1.0], "LATITUDE": [1.0], "LEV_M": [10.0], "OXYGEN": [1.0]})
         with pytest.raises(KeyError, match="NITRATE"):
             grid.map_dataframes({"NITRATE": df})
 
@@ -897,20 +897,20 @@ class TestMapDataframes:
             return grid.bin_space(df, value_col, agg="max")
 
         dataframes = {"NITRATE": pd.DataFrame({
-            "LATITUDE": [1.0, 1.0], "LONGITUDE": [1.0, 1.0], "LEV_M": [10.0, 10.0],
+            "LONGITUDE": [1.0, 1.0], "LATITUDE": [1.0, 1.0], "LEV_M": [10.0, 10.0],
             "NITRATE": [1.0, 9.0],
         })}
         result = grid.map_dataframes(dataframes, bin_fn=bin_fn)
         assert calls == ["P_NITRATE"]
 
-        cell = result[(result["LATITUDE"] == 2.5) & (result["LONGITUDE"] == 2.5) & (result["LEV_M"] == 0.0)]
+        cell = result[(result["LONGITUDE"] == 2.5) & (result["LATITUDE"] == 2.5) & (result["LEV_M"] == 0.0)]
         assert cell["P_NITRATE"].iloc[0] == 9.0
 
     # On a time-aware Grid, merging also matches on the binned DATEANDTIME
     def test_grid_map_dataframes_merges_on_time_too(self):
         grid = _make_grid_stub()
         dataframes = {"TEMPERATURE": pd.DataFrame({
-            "LATITUDE": [1.0], "LONGITUDE": [1.0], "LEV_M": [10.0],
+            "LONGITUDE": [1.0], "LATITUDE": [1.0], "LEV_M": [10.0],
             "DATEANDTIME": ["2000-03-01"],
             "TEMPERATURE": [4.0],
         })}
@@ -926,26 +926,26 @@ class TestMapDataframes:
         grid = _make_no_time_grid_stub()
         # Mark one cell as land with no data anywhere for any parameter
         grid.grid.loc[
-            (grid.grid["LATITUDE"] == 2.5) & (grid.grid["LONGITUDE"] == 2.5)
+            (grid.grid["LONGITUDE"] == 2.5) & (grid.grid["LATITUDE"] == 2.5)
             & (grid.grid["LEV_M"] == 0.0), "water",
         ] = False
         dataframes = {"NITRATE": pd.DataFrame({
-            "LATITUDE": [6.0], "LONGITUDE": [6.0], "LEV_M": [60.0], "NITRATE": [1.0],
+            "LONGITUDE": [6.0], "LATITUDE": [6.0], "LEV_M": [60.0], "NITRATE": [1.0],
         })}
         result = grid.map_dataframes(dataframes)
         assert len(result) == 7  # the empty land cell was dropped
-        assert not ((result["LATITUDE"] == 2.5) & (result["LONGITUDE"] == 2.5)
+        assert not ((result["LONGITUDE"] == 2.5) & (result["LATITUDE"] == 2.5)
                     & (result["LEV_M"] == 0.0)).any()
 
     # dropping_land_cells=False keeps that same empty land cell
     def test_dropping_land_cells_false_keeps_empty_land_cells(self):
         grid = _make_no_time_grid_stub()
         grid.grid.loc[
-            (grid.grid["LATITUDE"] == 2.5) & (grid.grid["LONGITUDE"] == 2.5)
+            (grid.grid["LONGITUDE"] == 2.5) & (grid.grid["LATITUDE"] == 2.5)
             & (grid.grid["LEV_M"] == 0.0), "water",
         ] = False
         dataframes = {"NITRATE": pd.DataFrame({
-            "LATITUDE": [6.0], "LONGITUDE": [6.0], "LEV_M": [60.0], "NITRATE": [1.0],
+            "LONGITUDE": [6.0], "LATITUDE": [6.0], "LEV_M": [60.0], "NITRATE": [1.0],
         })}
         result = grid.map_dataframes(dataframes, dropping_land_cells=False)
         assert len(result) == 8
@@ -964,7 +964,7 @@ class TestGridWithBathymetry:
             mode="Y", dtime=1,
             bathymetry_grid_path=os.environ.get("BATHYMETRY_PATH"),
         )
-        assert {"LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME", "water"} <= set(grid.grid.columns)
+        assert {"LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME", "water"} <= set(grid.grid.columns)
         # 10 x 10 cells, 2 depth levels (z_max is the upper edge), one time step
         assert len(grid.grid) == 10 * 10 * 2 * len(grid.time_array)
 
@@ -1057,6 +1057,6 @@ class TestBinColumnCasing:
     # value_col in another casing bins the column under its original spelling
     def test_bin_space_other_casing(self):
         grid = _make_grid_stub()
-        df = pd.DataFrame({"LATITUDE": [1.0, 2.0], "LONGITUDE": [1.0, 2.0], "LEV_M": [10.0, 20.0], "VAL": [1.0, 3.0]})
+        df = pd.DataFrame({"LONGITUDE": [1.0, 2.0], "LATITUDE": [1.0, 2.0], "LEV_M": [10.0, 20.0], "VAL": [1.0, 3.0]})
         result = grid.bin_space(df, value_col="val", agg="mean")
         assert result["VAL"].iloc[0] == 2.0

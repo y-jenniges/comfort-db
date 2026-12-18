@@ -54,17 +54,17 @@ def demo_conn():
     """In-memory COMFORT database with T, S, O2 (20 stations, 6 depths)."""
     conn = sqlite3.connect(":memory:")
     conn.execute(
-        "CREATE TABLE station (ID INTEGER PRIMARY KEY, LATITUDE REAL, "
-        "LONGITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)"
+        "CREATE TABLE station (ID INTEGER PRIMARY KEY, LONGITUDE REAL, "
+        "LATITUDE REAL, DATEANDTIME TEXT, CRUISE_ID INTEGER NOT NULL DEFAULT 0)"
     )
     np.random.seed(42)
     n_stations = 20
-    lats = np.random.uniform(30, 65, n_stations)
     lons = np.random.uniform(-60, 0, n_stations)
+    lats = np.random.uniform(30, 65, n_stations)
     years = np.random.randint(2000, 2020, n_stations)
     conn.executemany(
-        "INSERT INTO station (ID, LATITUDE, LONGITUDE, DATEANDTIME) VALUES (?,?,?,?)",
-        [(i, lats[i], lons[i], f"{years[i]}-06-15") for i in range(n_stations)],
+        "INSERT INTO station (ID, LONGITUDE, LATITUDE, DATEANDTIME) VALUES (?,?,?,?)",
+        [(i, lons[i], lats[i], f"{years[i]}-06-15") for i in range(n_stations)],
     )
     ddl = (
         "CREATE TABLE {t} (ID INTEGER, LEV_DBAR REAL, LEV_M REAL, VAL REAL, "
@@ -479,26 +479,26 @@ def _missing_value_wide_df():
     data = [
         (10.0, 10.0, 0.0, 5.0),
         (10.0, 10.0, 50.0, None),
-        (10.0, 20.0, 0.0, 8.0),
-        (10.0, 20.0, 50.0, None),
-        (20.0, 10.0, 0.0, 6.0),
+        (20.0, 10.0, 0.0, 8.0),
         (20.0, 10.0, 50.0, None),
+        (10.0, 20.0, 0.0, 6.0),
+        (10.0, 20.0, 50.0, None),
         (20.0, 20.0, 0.0, 7.0),
         (20.0, 20.0, 50.0, None),
     ]
     return pd.DataFrame([
-        {"LATITUDE": lat, "LONGITUDE": lon, "LEV_M": lev,
+        {"LONGITUDE": lon, "LATITUDE": lat, "LEV_M": lev,
          "DATEANDTIME": "2000-01-01 00:00:00", "P_NITRATE": val}
-        for lat, lon, lev, val in data
+        for lon, lat, lev, val in data
     ])
 
 
 @pytest.mark.skipif(not _has_cartopy, reason="cartopy not installed ([geo] extra)")
 class TestPlotSpatialDistribution:
-    # Observation-density map from a plain lat/lon DataFrame
+    # Observation-density map from a plain lon/lat DataFrame
     def test_from_dataframe(self):
-        df = pd.DataFrame({"LATITUDE": np.random.uniform(30, 60, 50),
-                           "LONGITUDE": np.random.uniform(-40, 0, 50)})
+        df = pd.DataFrame({"LONGITUDE": np.random.uniform(-40, 0, 50),
+                           "LATITUDE": np.random.uniform(30, 60, 50)})
         ax = plot_spatial_distribution(df)
         assert ax is not None
         plt.close()

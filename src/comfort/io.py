@@ -780,10 +780,10 @@ def plan_chunks(
     with _open(db_path_or_conn) as conn:
         parameters = _resolve_parameters(conn, parameters)
 
-        # Read ID, latitude, longitude and time of all matching stations, ordered by ID
+        # Read ID, longitude, latitude and time of all matching stations, ordered by ID
         # (same time formatting as in _read_with_geo, so that equal times there are equal here)
         stations = pd.read_sql_query(
-            f"SELECT s.ID, s.LATITUDE, s.LONGITUDE, "
+            f"SELECT s.ID, s.LONGITUDE, s.LATITUDE, "
             f"strftime('%Y-%m-%d %H:%M:%S', s.DATEANDTIME) AS DATEANDTIME FROM station s {where} ORDER BY s.ID",
             conn, params=params,
         )
@@ -811,7 +811,7 @@ def plan_chunks(
         return []
 
     # Stations sharing position and time get into the same group
-    stations["group"] = stations.groupby(["LATITUDE", "LONGITUDE", "DATEANDTIME"], sort=False, dropna=False).ngroup()
+    stations["group"] = stations.groupby(["LONGITUDE", "LATITUDE", "DATEANDTIME"], sort=False, dropna=False).ngroup()
     stations["n_rows"] = n_rows.to_numpy()
 
     # Fill the chunks for every group of stations
@@ -1013,8 +1013,8 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
                 row = group.iloc[0]
                 sid = int(row["ID"]) if "ID" in row.index and pd.notna(row["ID"]) else np.nan
                 meta[key] = {
-                    "latitude": row.get("LATITUDE", np.nan),
                     "longitude": row.get("LONGITUDE", np.nan),
+                    "latitude": row.get("LATITUDE", np.nan),
                     "time": row.get("DATEANDTIME", None),
                     "station_id": sid,
                     "profile_number": int(row["PROFILE_NUMBER"]),
@@ -1047,8 +1047,8 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
         data_vars[param] = (["profile", "depth"], arr)
 
     # Build coordinate arrays from profile metadata
-    lats = np.array([meta.get(p, {}).get("latitude", np.nan) for p in all_profiles])
     lons = np.array([meta.get(p, {}).get("longitude", np.nan) for p in all_profiles])
+    lats = np.array([meta.get(p, {}).get("latitude", np.nan) for p in all_profiles])
     station_ids = np.array([meta.get(p, {}).get("station_id", np.nan) for p in all_profiles])
     profile_numbers = np.array([meta[p]["profile_number"] for p in all_profiles])
     cruise_ids = np.array([meta[p]["cruise_id"] for p in all_profiles])
@@ -1074,8 +1074,8 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
             "cruise_id": ("profile", cruise_ids),
             "instrument": ("profile", instruments),
             "platform": ("profile", platforms),
-            "latitude": ("profile", lats),
             "longitude": ("profile", lons),
+            "latitude": ("profile", lats),
             "time": ("profile", times),
         },
     )
@@ -1085,8 +1085,8 @@ def _build_profile_dataset(dfs, interp_dfs, depths, lookups, param_unit_ids):
 
     # Climate and Forecast (CF) compliant metadata
     ds["depth"].attrs.update({"units": "m", "positive": "down"})
-    ds["latitude"].attrs["units"] = "degrees_north"
     ds["longitude"].attrs["units"] = "degrees_east"
+    ds["latitude"].attrs["units"] = "degrees_north"
     return ds
 
 
@@ -1133,8 +1133,8 @@ def _build_scattered_dataset(dfs, lookups, param_unit_ids):
 
         # Define coordinates
         coords[f"{param}_depth"] = (dim, df["LEV_M"].to_numpy(dtype=float))
-        coords[f"{param}_latitude"] = (dim, df["LATITUDE"].to_numpy(dtype=float))
         coords[f"{param}_longitude"] = (dim, df["LONGITUDE"].to_numpy(dtype=float))
+        coords[f"{param}_latitude"] = (dim, df["LATITUDE"].to_numpy(dtype=float))
         try:
             times = pd.to_datetime(df["DATEANDTIME"]).to_numpy()
         except (ValueError, TypeError):
@@ -1163,8 +1163,8 @@ def _build_scattered_dataset(dfs, lookups, param_unit_ids):
     # Metadata per parameter
     for param in dfs:
         ds[f"{param}_depth"].attrs.update({"units": "m", "positive": "down"})
-        ds[f"{param}_latitude"].attrs["units"] = "degrees_north"
         ds[f"{param}_longitude"].attrs["units"] = "degrees_east"
+        ds[f"{param}_latitude"].attrs["units"] = "degrees_north"
 
     return ds
 
@@ -1174,7 +1174,7 @@ def _read_with_geo(conn, parameter, quality_flags,
                    depth_min=None, depth_max=None, date_min=None, date_max=None,
                    limit=None, with_temperature=False, with_salinity=False, region_box=None,
                    profiles=None, extra_station_cols=None, cruise_ids=None, station_ids=None):
-    """Read a parameter table with lat/lon/time, pushing all filters to SQL.
+    """Read a parameter table with lon/lat/time, pushing all filters to SQL.
 
     Joins ``P_*`` with ``station``. *with_temperature*/*with_salinity* additionally
     attach the co-located temperature/salinity (needed for unit conversions).
@@ -1270,7 +1270,7 @@ def _read_with_geo(conn, parameter, quality_flags,
         df = df.iloc[:limit]
 
     # Convert column type to float (empty ones are read as object, which gsw cannot compute with)
-    for col in ("VAL", "LEV_M", "LEV_DBAR", "LATITUDE", "LONGITUDE", "temperature", "salinity"):
+    for col in ("VAL", "LEV_M", "LEV_DBAR", "LONGITUDE", "LATITUDE", "temperature", "salinity"):
         if col in df.columns and df[col].dtype == object:
             df[col] = df[col].astype(float)
     return df
