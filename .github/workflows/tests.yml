@@ -29,6 +29,26 @@ jobs:
       - name: Run unit tests
         run: pytest
 
+  min-versions:
+    # Test the lowest dependency versions allowed in pyproject.toml, on the lowest supported Python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      # uv can resolve direct dependencies to their lower bounds, pip cannot
+      - name: Install package with the minimum versions
+        run: |
+          pip install uv
+          uv pip install --system --resolution lowest-direct -e ".[dev]"
+
+      - name: Run unit tests
+        run: pytest
+
   fast-tests:
     # Test core package install
     runs-on: ubuntu-latest
