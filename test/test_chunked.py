@@ -71,7 +71,7 @@ class TestPlanChunks:
     # A chunk holds at most chunk_rows rows, so that several chunks are needed
     def test_chunk_rows_is_respected(self, chunk_db):
         chunks = plan_chunks(chunk_db, ["TEMPERATURE"], chunk_rows=10)
-        assert all(len(chunk) * 2 <= 10 for chunk in chunks)  # each chunk has less than 10 rows
+        assert all(len(chunk) * 2 <= 10 for chunk in chunks)  # each chunk has at most 10 rows
         assert len(chunks) > 1  # more than one chunk
 
     # Only stations passing the geographic filter are planned
