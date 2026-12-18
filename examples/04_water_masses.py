@@ -70,7 +70,7 @@ if __name__ == "__main__":
     # --- Adding density (sigma0) and spiciness info ---
     print("=== add_teos10_variables + compute_spiciness ===")
     averaged = average_duplicates_by_location(dfs)
-    loc_cols = ["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"]
+    loc_cols = ["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"]
     df_wm = (averaged["TEMPERATURE"]
              .merge(averaged["SALINITY"], on=loc_cols)
              .merge(averaged["NITRATE"], on=loc_cols))
@@ -103,8 +103,8 @@ if __name__ == "__main__":
     dist = distance_to_coast(df)
     df_d = df.copy()
     df_d["dist_km"] = dist.round(1)
-    print(df_d[["LATITUDE", "LONGITUDE", "dist_km"]]
-          .drop_duplicates(subset=["LATITUDE", "LONGITUDE"])
+    print(df_d[["LONGITUDE", "LATITUDE", "dist_km"]]
+          .drop_duplicates(subset=["LONGITUDE", "LATITUDE"])
           .head(10).to_string(index=False))
 
     # --- Longhurst provinces (requires shapefile from marineregions.org) ---
@@ -165,8 +165,8 @@ if __name__ == "__main__":
     else:
         print("Skipped - set BASINS_SHP_PATH to the Global Oceans and Seas .shp file to run.")
 
-    # --- Loading data from one named basin, no lat/lon box needed (requires GOaS shapefile) ---
-    print("\n=== load_comfort(region=...) - basin filtering without a lat/lon box ===")
+    # --- Loading data from one named basin, no lon/lat box needed (requires GOaS shapefile) ---
+    print("\n=== load_comfort(region=...) - basin filtering without a lon/lat box ===")
     if basins_path and Path(basins_path).exists():
         basin_name = "North Atlantic Ocean"
 

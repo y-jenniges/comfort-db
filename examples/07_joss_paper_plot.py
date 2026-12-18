@@ -65,14 +65,14 @@ def main(output_dir=DEFAULT_OUT_DIR):
              suspect.sum(), len(raw["OXYGEN"]))
     raw["OXYGEN"] = raw["OXYGEN"][~suspect].copy()
 
-    # Average duplicate (lat, lon, depth, time) records
+    # Average duplicate (lon, lat, depth, time) records
     log.info("Averaging duplicate locations...")
     averaged = average_duplicates_by_location(raw)
     for param, avg in averaged.items():
         log.info("  %-12s %10d -> %10d unique locations", param, len(raw[param]), len(avg))
 
     # Merge averaged T, S, O2 into a single wide DataFrame
-    loc_cols = ["LATITUDE", "LONGITUDE", "LEV_M", "DATEANDTIME"]
+    loc_cols = ["LONGITUDE", "LATITUDE", "LEV_M", "DATEANDTIME"]
     df = (
         averaged["TEMPERATURE"]
         .merge(averaged["SALINITY"], on=loc_cols)
