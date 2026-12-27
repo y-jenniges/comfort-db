@@ -119,6 +119,12 @@ plot_parameter_map(df_wide, ["NITRATE"], depths=[0])
 plt.show()
 ```
 
+To grid a dataset that is too large to load at once, run
+[`python examples/10_chunked_gridding.py`](examples/10_chunked_gridding.py) with the `grid` extra,
+`COMFORT_DB_PATH` and `BATHYMETRY_PATH` set up as above. The example reads temperature and salinity
+in chunks for a small region of the North Atlantic. `GridAccumulator` keeps sums and counts for each
+cell and month. The final grid uses the same spatial cells and spans whole years to calculate annual means.
+
 ---
 
 ## Testing
