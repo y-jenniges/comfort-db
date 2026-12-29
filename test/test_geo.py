@@ -273,6 +273,59 @@ class TestWaterMassMasks:
         result = water_mass_masks(_obs_df(), self._box_regions())
         assert pd.isna(result["region"].iloc[2])
 
+    def test_nearest_fills_only_gaps_and_preserves_rows(self):
+        df = pd.DataFrame({"lon": [-0.01, 10.0, 20.01, -0.01], "lat": [5.0] * 4},
+                          index=[7, 7, 9, 3])
+        result = water_mass_masks(df, self._adjacent_boxes(), lon_col="lon", lat_col="lat",
+                                  output_col="basin", assign_nearest=True)
+        assert result["basin"].tolist() == ["a", "a", "b", "a"]
+        pd.testing.assert_frame_equal(result.drop(columns="basin"), df)
+
+    def test_nearest_uses_edges_not_just_vertices(self):
+        from shapely.geometry import box
+        regions = {"small": box(1, 0, 2, 1), "long": box(-10, -1, 10, 0)}
+        df = pd.DataFrame({"LONGITUDE": [0.0], "LATITUDE": [0.1]})
+        assert water_mass_masks(df, regions, assign_nearest=True)["region"].iloc[0] == "long"
+
+    def test_nearest_respects_latitude_and_antimeridian(self):
+        from shapely.geometry import box
+        regions = {"north": box(-1, 81, 1, 82), "east": box(2, 79, 3, 81),
+                   "across": box(-180, -1, -179, 1), "same_side": box(174, -1, 178, 1)}
+        df = pd.DataFrame({"LONGITUDE": [0.0, 179.9], "LATITUDE": [80.0, 0.0]})
+        assert water_mass_masks(df, regions, assign_nearest=True)["region"].tolist() == ["east", "across"]
+
+    def test_nearest_tie_uses_input_order(self):
+        from shapely.geometry import box
+        regions = {"west": box(-2, -1, -1, 1), "east": box(1, -1, 2, 1)}
+        df = pd.DataFrame({"LONGITUDE": [0.0], "LATITUDE": [0.0]})
+        for boxes in (regions, dict(reversed(regions.items()))):
+            assert water_mass_masks(df, boxes, assign_nearest=True)["region"].iloc[0] == next(iter(boxes))
+
+    def test_nearest_ignores_invalid_points_and_empty_regions(self):
+        from shapely.geometry import Polygon
+        df = pd.DataFrame({"LONGITUDE": [np.nan, 181, 2, 3], "LATITUDE": [0, 0, -91, 4]})
+        result = water_mass_masks(df, self._box_regions(), assign_nearest=True)
+        assert result["region"].isna().tolist() == [True, True, True, False]
+        for regions in ({}, {"empty": Polygon()}):
+            assert water_mass_masks(_obs_df(), regions, assign_nearest=True)["region"].isna().all()
+
+    def test_nearest_keeps_missing_coordinates_unassigned(self):
+        df = pd.DataFrame({
+            "LONGITUDE": pd.Series([pd.NA, 4, 5], dtype="Float64"),
+            "LATITUDE": pd.Series([8, None, 9.9], dtype=object),
+        })
+        result = water_mass_masks(df, self._box_regions(), assign_nearest=True)
+        assert result["region"].iloc[:2].isna().all()
+        assert result["region"].iloc[2] == "north"
+
+    def test_nearest_respects_holes_and_multipart_boundaries(self):
+        from shapely.geometry import MultiPolygon, Polygon, box
+        coast = Polygon(box(-2, -2, 2, 2).exterior, [box(-1, -1, 1, 1).exterior])
+        regions = {"islands": MultiPolygon([box(-0.2, -0.2, 0.2, 0.2), box(4, -1, 5, 1)]),
+                   "coast": coast}
+        df = pd.DataFrame({"LONGITUDE": [0.9, 3.9], "LATITUDE": [0.0, 0.0]})
+        assert water_mass_masks(df, regions, assign_nearest=True)["region"].tolist() == ["coast", "islands"]
+
     # output_col lets the caller rename the added column
     def test_custom_output_col(self):
         result = water_mass_masks(_obs_df(), self._box_regions(), output_col="zone")

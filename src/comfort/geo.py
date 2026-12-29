@@ -353,18 +353,18 @@ def load_biomes(path: str | Path | None = None, *, biome_var: str) -> pd.DataFra
 def water_mass_masks(df: pd.DataFrame, regions: dict | str | Path | gpd.GeoDataFrame,
                      lon_col: str = "LONGITUDE", lat_col: str = "LATITUDE",
                      region_name_col: str = "name",
-                     output_col: str = "region") -> pd.DataFrame:
+                     output_col: str = "region", *, assign_nearest: bool = False) -> pd.DataFrame:
     """Assign each observation to a 2d geographic region.
 
     Points on a region boundary count as inside. For overlapping regions
     (including a boundary shared by two regions) the first match wins
     (dict order / GeoDataFrame row order). Observations outside every
-    region get ``NaN``.
+    region get ``NaN`` by default.
 
     ``regions`` may be any of:
 
     * **dict** ``{name: [(lon, lat), ...]}`` or ``{name: shapely.Polygon}``
-      - no extra dependencies required.
+      - requires ``shapely``.
     * **CSV path** with columns ``name`` (or *region_name_col*) and
       ``geometry`` (WKT) - requires ``shapely``.
     * **Shapefile path** (``.shp``) - requires ``geopandas``.
@@ -378,6 +378,12 @@ def water_mass_masks(df: pd.DataFrame, regions: dict | str | Path | gpd.GeoDataF
         region_name_col: Region name column in GeoDataFrame / CSV.
             Ignored for dict input. Default ``"name"``.
         output_col: Name of the new column. Default ``"region"``.
+        assign_nearest: For observations outside all polygons, use the nearest
+            boundary, e.g. to fill coastal gaps in Global Oceans and Seas.
+            Distance is approximated on a sphere using short boundary segments.
+            Ties follow input order. There is no distance limit, so leave this
+            off when filtering to a subset of regions. Missing or out-of-range
+            coordinates remain unassigned.
     Returns:
         pandas.DataFrame: Copy of df with an added ``output_col`` column.
     """
@@ -388,23 +394,25 @@ def water_mass_masks(df: pd.DataFrame, regions: dict | str | Path | gpd.GeoDataF
     # Get regions and their polygons
     named_regions = _parse_regions(regions, region_name_col)
 
+    # Normalise nullable columns once for both spatial backends.
+    lon = df[lon_col].to_numpy(dtype=float, na_value=np.nan)
+    lat = df[lat_col].to_numpy(dtype=float, na_value=np.nan)
+    valid = (np.abs(lon) <= 180) & (np.abs(lat) <= 90)
+
     # Fast path: geopandas spatial join
     try:
         import geopandas as gpd
 
         # Init the observations geo df
         obs_gdf = gpd.GeoDataFrame(
-            index=range(len(df)),
-            geometry=gpd.points_from_xy(
-                df[lon_col].values, df[lat_col].values
-            ),
+            index=np.flatnonzero(valid),
+            geometry=gpd.points_from_xy(lon[valid], lat[valid]),
             crs="EPSG:4326",
         )
 
         # Init regions geo df (_parse_regions guarantees lon/lat degrees)
         regions_gdf = gpd.GeoDataFrame(
-            {"_rname": [n for n, _ in named_regions],
-             "_pos": range(len(named_regions)),
+            {"_pos": range(len(named_regions)),
              "geometry": [g for _, g in named_regions]},
             crs="EPSG:4326",
         )
@@ -413,30 +421,67 @@ def water_mass_masks(df: pd.DataFrame, regions: dict | str | Path | gpd.GeoDataF
         joined = gpd.sjoin(obs_gdf, regions_gdf, how="left", predicate="intersects")
         joined = joined.sort_values("_pos", kind="stable")  # sort by region position
         joined = joined[~joined.index.duplicated(keep="first")]  # for multiple matching regions, assign to the first
-        region_series = joined["_rname"].reindex(range(len(df)))
-
-        # Assemble final df
-        result = df.copy()
-        result[output_col] = region_series.values
-        return result
+        positions = joined["_pos"].reindex(range(len(df))).fillna(-1).to_numpy(dtype=int, copy=True)
 
     except ImportError:
-        pass
+        # Fallback: Pure shapely containment test
+        Point = import_optional("shapely.geometry", "geo", "water_mass_masks").Point
+        positions = np.full(len(df), -1, dtype=int)
+        for i in np.flatnonzero(valid):
+            pt = Point(lon[i], lat[i])
+            positions[i] = next((j for j, (_, poly) in enumerate(named_regions) if poly.intersects(pt)), -1)
 
-    # Fallback: pure shapely containment test
-    Point = import_optional("shapely.geometry", "geo", "water_mass_masks").Point
+    if assign_nearest and named_regions:
+        missing = (positions < 0) & valid
+        if missing.any():
+            # A station can have many observations at different times and depths.
+            sites, inverse = np.unique(np.column_stack((lon[missing], lat[missing])), axis=0, return_inverse=True)
+            nearest = _nearest_regions(sites, named_regions)
+            positions[missing] = nearest[inverse.ravel()]
 
-    # Iterate over observations
-    labels = []
-    for _, row in df.iterrows():
-        # Point-in-region test (a boundary counts as inside)
-        pt = Point(row[lon_col], row[lat_col])
-        match = next((region_name for region_name, poly in named_regions if poly.intersects(pt)), None)
-        labels.append(match)
-
-    # Assemble final df
+    # Reindex by position so that unmatched rows (-1) get NaN even for repeated input indices.
+    names = pd.Series([name for name, _ in named_regions])
     result = df.copy()
-    result[output_col] = labels
+    result[output_col] = names.reindex(positions).values
+    return result
+
+
+def _nearest_regions(sites, named_regions):
+    """Return region positions for lon/lat sites outside all polygons."""
+    import shapely
+    from scipy.spatial import cKDTree
+
+    # Approximate each boundary by short chords on the unit sphere. Keep
+    # adjacent rings separate, including holes and parts of a MultiPolygon.
+    step = 0.05  # degrees
+    boundaries = shapely.boundary([poly for _, poly in named_regions])
+    rings, owners = shapely.get_parts(shapely.segmentize(boundaries, step), return_index=True)
+    coords, ring = shapely.get_coordinates(rings, return_index=True)
+    starts = np.flatnonzero(ring[:-1] == ring[1:])
+    if not len(starts):
+        return np.full(len(sites), -1, dtype=int)
+
+    vertices = _to_unit_sphere(*coords.T)
+    midpoints = (vertices[starts] + vertices[starts + 1]) / 2
+    tree = cKDTree(midpoints)
+    points = _to_unit_sphere(*sites.T)
+    distances, _ = tree.query(points)
+
+    # A closer segment's midpoint can be at most half a segment length
+    # beyond the nearest midpoint. Compare the actual chords in that ball.
+    result = np.empty(len(points), dtype=int)
+    for i, (point, distance) in enumerate(zip(points, distances)):
+        candidates = tree.query_ball_point(point, distance + np.deg2rad(step) / 2, return_sorted=True)
+        indices = starts[candidates]
+        offset = point - vertices[indices]
+        edge = vertices[indices + 1] - vertices[indices]
+        length_sq = np.sum(edge * edge, axis=1)
+        t = np.divide(np.sum(offset * edge, axis=1), length_sq,
+                      out=np.zeros_like(length_sq), where=length_sq > 0)
+        gap = np.linalg.norm(offset - np.clip(t, 0, 1)[:, None] * edge, axis=1)
+        # Candidates are in input order. Allow for round-off in a tie.
+        first = np.flatnonzero(gap <= gap.min() + 1e-12)[0]
+        result[i] = owners[ring[indices[first]]]
     return result
 
 
