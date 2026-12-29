@@ -153,8 +153,10 @@ if __name__ == "__main__":
         print(f"Loaded {len(gdf_basins)} basins")
         print(gdf_basins[["basin_name"]].head(10).to_string(index=False), "\n")
 
-        # Map data to basins
-        df_basins = water_mass_masks(df_wm, gdf_basins, region_name_col="basin_name")
+        # Use the full basin map so coastal observations just outside the
+        # polygons go to the nearest basin. Omit assign_nearest to keep gaps.
+        df_basins = water_mass_masks(df_wm, gdf_basins, region_name_col="basin_name",
+                                     assign_nearest=True)
         print(df_basins["region"].value_counts(dropna=False).head(10).to_string(), "\n")
 
         # Per-basin statistics
